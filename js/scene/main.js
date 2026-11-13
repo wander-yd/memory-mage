@@ -2,6 +2,7 @@
 import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
+import { loadSceneData, mountScenePicker, loadLayer, torchCalls } from '../shared/scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -9,7 +10,8 @@ const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 const lerp = (a, b, t) => a + (b - a) * t;
 
 async function boot() {
-  const [scene, actors] = await Promise.all(['data/scene.json', 'data/actors.json'].map((u) => fetch(u).then((r) => r.json())));
+  mountScenePicker($('scenePick'));
+  const { scene, actor } = await loadSceneData();
   const stage = $('stage'), canvas = $('gl');
   [canvas.width, canvas.height] = scene.size;
   const R = createRenderer(canvas, scene);
@@ -19,17 +21,15 @@ async function boot() {
   // ---------- load everything ----------
   const layers = scene.layers.map((l) => ({ ...l, on: true }));
   const byId = Object.fromEntries(layers.map((l) => [l.id, l]));
-  const actor = actors.redMage;
   const custom = loadCustomClip();
   const jobs = [];
   for (const l of layers) {
-    if (l.file) jobs.push(R.loadTexture(l.file).then((t) => { l.tex = t; }));
-    if (l.depthMap) jobs.push(R.loadTexture(l.depthMap).then((t) => { l.depTex = t; }));
+    jobs.push(...loadLayer(R, l));
   }
   const L = scene.lights, tex = {};
   jobs.push(R.loadTexture(L.fireBaked).then((t) => { tex.fire = t; }), R.loadTexture(L.shieldBaked).then((t) => { tex.shield = t; }));
   for (const [name, clip] of Object.entries(actor.clips)) {
-    jobs.push(R.loadTexture(clip.sheet).then((t) => { clip.tex = t; }));
+    jobs.push(R.loadTexture(clip.sheet, !!clip.pixel).then((t) => { clip.tex = t; }));
     if (clip.fx) jobs.push(R.loadTexture(clip.fx).then((t) => { clip.fxTex = t; }));
     clip.name = name;
   }
@@ -77,7 +77,9 @@ async function boot() {
         }
         continue;
       }
-      const c = { tex: l.tex, dep: l.depTex, depth: l.depth };
+      if (l.anim) { calls.push(...torchCalls(l, now, S.anim)); continue; }
+      const c = { tex: l.tex, dep: l.depTex, depth: l.depth, margin: l.margin, add: l.add };
+      if (l.flicker && S.anim) c.alpha = 1 + l.flicker * (0.6 * Math.sin(now * 0.011) + 0.4 * Math.sin(now * 0.023 + 1.7));
       if (l.bob && S.anim && Math.floor(now / l.bob.ms) % 2 === 1) c.bob = l.bob;
       if (l.pulse) { c.alpha = 1 + l.pulse * pulse + 0.9 * S.flash; c.burst = { amount: S.flash, at: P.impactAt }; }
       if (l.projectile) {
@@ -162,7 +164,7 @@ async function boot() {
     const tr = document.createElement('tr');
     const depth = l.actor ? actor.depth.toFixed(2) : l.depthMap ? '0.09 – 1.00（深度图）' : l.projectile ? `${P.depthFrom} → ${P.depthTo}` : l.depth.toFixed(2);
     const w = Math.round((l.actor ? actor.depth : l.depthMap ? 0.5 : l.projectile ? P.depthFrom : l.depth) * 90) + 2;
-    const file = l.actor ? Object.values(actor.clips).map((c) => c.sheet.split('/').pop()).join(' + ') : l.file.split('/').pop();
+    const file = l.actor ? [...new Set(Object.values(actor.clips).map((c) => c.sheet.split('/').pop()))].join(' + ') : (l.file || l.anim.sheet).split('/').pop();
     tr.innerHTML = `<td><input type="checkbox" id="on-${l.id}" checked aria-label="显示 ${l.name}"></td><td>${l.name}</td>` +
       `<td class="file">${file}</td><td class="num"><span class="bar" style="width:${w}px"></span>${depth}</td>`;
     tr.querySelector('input').addEventListener('change', (e) => { l.on = e.target.checked; draw(); });

@@ -1,0 +1,296 @@
+{
+ "size": [
+  1672,
+  941
+ ],
+ "zoom": 1.0,
+ "layers": [
+  {
+   "id": "sky",
+   "name": "天空、远山、废墟",
+   "file": "assets/layers/terrace/sky.png",
+   "depth": 0.015,
+   "margin": 80
+  },
+  {
+   "id": "wall",
+   "name": "远柱、矮墙、矮墙火盆",
+   "file": "assets/layers/terrace/wall.png",
+   "depth": 0.09,
+   "lit": true,
+   "margin": 80
+  },
+  {
+   "id": "torchR",
+   "name": "矮墙火盆火焰（right.mp4）",
+   "depth": 0.09,
+   "anim": {
+    "sheet": "assets/layers/terrace/torch_right.jpg",
+    "rect": [
+     715.7,
+     221.5,
+     83.6,
+     57.5
+    ],
+    "cols": 7,
+    "rows": 7,
+    "frames": 49,
+    "fps": 24
+   },
+   "glow": {
+    "file": "assets/layers/terrace/torch_glow.png",
+    "rect": [
+     697,
+     196,
+     120,
+     120
+    ],
+    "alpha": 0.45
+   }
+  },
+  {
+   "id": "floor",
+   "name": "地面",
+   "file": "assets/layers/terrace/floor.png",
+   "depthMap": "assets/layers/2_stage_depth.png",
+   "lit": true,
+   "margin": 80
+  },
+  {
+   "id": "floorGlow",
+   "name": "地面火光反射",
+   "file": "assets/layers/terrace/floor_glow.png",
+   "depthMap": "assets/layers/2_stage_depth.png",
+   "add": true,
+   "flicker": 0.15,
+   "margin": 80
+  },
+  {
+   "id": "shield",
+   "name": "冰盾",
+   "file": "assets/layers/terrace/shield.png",
+   "pulse": 0.07,
+   "shield": true,
+   "depth": 0.183
+  },
+  {
+   "id": "blue",
+   "name": "蓝法师（像素，正面）",
+   "file": "assets/layers/terrace/blue.png",
+   "pixel": true,
+   "depth": 0.183,
+   "bob": {
+    "px": 4,
+    "mid": 330,
+    "ms": 620
+   },
+   "mage": 1
+  },
+  {
+   "id": "left",
+   "name": "左侧拱门、左火盆",
+   "file": "assets/layers/terrace/arch.png",
+   "depth": 0.29,
+   "lit": true,
+   "margin": 80
+  },
+  {
+   "id": "torchL",
+   "name": "拱门火盆火焰（left.mp4）",
+   "depth": 0.29,
+   "anim": {
+    "sheet": "assets/layers/terrace/torch_left.jpg",
+    "rect": [
+     98.4,
+     182.9,
+     125.5,
+     98.8
+    ],
+    "cols": 7,
+    "rows": 7,
+    "frames": 49,
+    "fps": 24
+   },
+   "glow": {
+    "file": "assets/layers/terrace/torch_glow.png",
+    "rect": [
+     60,
+     150,
+     200,
+     200
+    ],
+    "alpha": 0.5
+   }
+  },
+  {
+   "id": "pillar",
+   "name": "右侧柱子",
+   "file": "assets/layers/terrace/pillar.png",
+   "depth": 0.37,
+   "margin": 80
+  },
+  {
+   "id": "redShadow",
+   "name": "红法师的影子",
+   "file": "assets/layers/terrace/red_shadow.png",
+   "depth": 0.503,
+   "mage": 0,
+   "shadow": true
+  },
+  {
+   "id": "red",
+   "name": "红法师（像素，背面）",
+   "actor": "redMageBack"
+  },
+  {
+   "id": "fire",
+   "name": "火球 + 地面暖光",
+   "file": "assets/layers/6_fireball.png",
+   "projectile": true
+  },
+  {
+   "id": "rocks",
+   "name": "前景石块",
+   "file": "assets/layers/terrace/rocks.png",
+   "depth": 0.75,
+   "margin": 80
+  }
+ ],
+ "lights": {
+  "fireBaked": "assets/layers/2a_light_fireball_add.png",
+  "shieldBaked": "assets/layers/2b_light_shield_add.png",
+  "fireColor": [
+   1.9,
+   0.95,
+   0.0
+  ],
+  "floorTop": 339,
+  "fireFrom": [
+   651,
+   544
+  ],
+  "fireTo": [
+   1180,
+   415
+  ]
+ },
+ "projectile": {
+  "pivot": [
+   690,
+   370
+  ],
+  "flightMs": 380,
+  "travel": [
+   435,
+   -45
+  ],
+  "depthFrom": 0.46,
+  "depthTo": 0.2,
+  "impactAt": [
+   1170,
+   335
+  ]
+ },
+ "flames": [
+  {
+   "at": [
+    160,
+    240
+   ],
+   "r": [
+    30,
+    44
+   ],
+   "glowAt": [
+    160,
+    300
+   ],
+   "glowR": [
+    300,
+    240
+   ],
+   "glow": 1.0
+  },
+  {
+   "at": [
+    757,
+    255
+   ],
+   "r": [
+    18,
+    26
+   ],
+   "glowAt": [
+    757,
+    300
+   ],
+   "glowR": [
+    170,
+    120
+   ],
+   "glow": 0.7
+  }
+ ],
+ "mages": [
+  {
+   "foot": [
+    456,
+    646
+   ],
+   "chest": [
+    445,
+    464
+   ],
+   "head": [
+    424,
+    324
+   ],
+   "hand": [
+    592,
+    338
+   ],
+   "depth": 0.545,
+   "ball": 1.0,
+   "floor": [
+    651,
+    544
+   ]
+  },
+  {
+   "foot": [
+    1292,
+    405
+   ],
+   "chest": [
+    1292,
+    330
+   ],
+   "head": [
+    1290,
+    240
+   ],
+   "hand": [
+    1232,
+    262
+   ],
+   "depth": 0.183,
+   "ball": 0.5,
+   "floor": [
+    1180,
+    415
+   ]
+  }
+ ],
+ "shield": {
+  "pivot": [
+   1285,
+   403
+  ],
+  "scale": [
+   2.15,
+   1
+  ]
+ },
+ "name": "月下石台",
+ "actor": "redMageBack"
+}

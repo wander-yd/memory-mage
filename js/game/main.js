@@ -1,6 +1,8 @@
 // Battle page: turn flow and panels. Rules live in rules.js, drawing in stage.js.
 import { BUDGET, RECALL_SECONDS, SPELLS, makeTasks, validAllocation, scoreTask, resolveRound, isOver, winner, ROUNDS, MAX_HP } from './rules.js';
 import { createBattleStage } from './stage.js';
+import { mountScenePicker } from '../shared/scenes.js';
+mountScenePicker(document.getElementById('scenePick'));
 import { mountHud } from '../scene/hud.js';
 
 const $ = (id) => document.getElementById(id);

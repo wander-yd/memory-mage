@@ -1,6 +1,7 @@
 // Battle stage: draws the arena and plays back the event list produced by rules.resolveRound.
 // Either mage can cast a fireball, raise a shield, take a hit or fall. Mage 0 is the red mage, mage 1 the blue one.
 import { createRenderer } from '../scene/renderer.js';
+import { loadSceneData, loadLayer, torchCalls } from '../shared/scenes.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -8,22 +9,21 @@ const ease = (t) => t * t * (3 - 2 * t);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function createBattleStage({ stage, canvas, overlay }) {
-  const [scene, actors] = await Promise.all(['data/scene.json', 'data/actors.json'].map((u) => fetch(u).then((r) => r.json())));
+  const { scene, actor } = await loadSceneData();
   [canvas.width, canvas.height] = scene.size; [overlay.width, overlay.height] = scene.size;
   const R = createRenderer(canvas, scene);
   if (!R) throw new Error('这个浏览器不支持 WebGL');
   const [W, H] = scene.size, M = scene.mages, ctx = overlay.getContext('2d');
   const L = Object.fromEntries(scene.layers.map((l) => [l.id, l]));
-  const actor = actors.redMage, idle = actor.clips.idle, cast = actor.clips.cast;
+  const idle = actor.clips.idle, cast = actor.clips.cast;
   const jobs = [];
   for (const l of scene.layers) {
-    if (l.file) jobs.push(R.loadTexture(l.file).then((t) => { l.tex = t; }));
-    if (l.depthMap) jobs.push(R.loadTexture(l.depthMap).then((t) => { l.depTex = t; }));
+    jobs.push(...loadLayer(R, l));
   }
   const tex = {};
   jobs.push(R.loadTexture(scene.lights.fireBaked).then((t) => { tex.fire = t; }), R.loadTexture(scene.lights.shieldBaked).then((t) => { tex.shield = t; }));
   for (const c of [idle, cast]) {
-    jobs.push(R.loadTexture(c.sheet).then((t) => { c.tex = t; }));
+    jobs.push(R.loadTexture(c.sheet, !!c.pixel).then((t) => { c.tex = t; }));
     if (c.fx) jobs.push(R.loadTexture(c.fx).then((t) => { c.fxTex = t; }));
   }
   await Promise.all(jobs);
@@ -108,8 +108,11 @@ export async function createBattleStage({ stage, canvas, overlay }) {
       } else if (l.projectile) {
         if (pose) calls.push({ tex: L.fire.tex, depth: pose.depth, pivot: P, scale: pose.scale, flip: S.ball.who === 1,
           shift: [pose.center[0] - P[0], pose.center[1] - P[1]], alpha: S.ball.k > 0.95 ? (1 - S.ball.k) * 20 : 1 });
+      } else if (l.anim) {
+        calls.push(...torchCalls(l, now, S.anim));
       } else {
-        calls.push({ tex: l.tex, dep: l.depTex, depth: l.depth, light: l.lit ? light : null });
+        calls.push({ tex: l.tex, dep: l.depTex, depth: l.depth, margin: l.margin, add: l.add, light: l.lit ? light : null,
+          alpha: l.flicker && S.anim ? 1 + l.flicker * (0.6 * Math.sin(now * 0.011) + 0.4 * Math.sin(now * 0.023 + 1.7)) : 1 });
       }
     }
     R.render({ off: offPx(), time: now / 1000, anim: S.anim }, calls);
