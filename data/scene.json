@@ -6,12 +6,6 @@
  "zoom": 1.035,
  "layers": [
   {
-   "id": "underpaint",
-   "name": "底图（防止露缝）",
-   "file": "assets/layers/v2/underpaint.jpg",
-   "depth": 0.03
-  },
-  {
    "id": "sky",
    "name": "天空、月亮",
    "file": "assets/layers/v2/sky.png",
