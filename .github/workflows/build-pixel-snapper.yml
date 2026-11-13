@@ -1,0 +1,49 @@
+# Builds the Pixel Snapper browser module (Rust -> WebAssembly) and commits it to vendor/pixel-snapper/.
+# Runs on GitHub's servers because the build needs downloads that local sandboxes may not allow.
+name: Build Pixel Snapper (WASM)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-pixel-snapper.yml
+
+permissions:
+  contents: write
+
+env:
+  SNAPPER_REPO: Hugo-Dz/spritefusion-pixel-snapper
+  SNAPPER_REF: 02f9315d73d3219274d17767b36d9a231a6b1f4b   # pinned upstream commit
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.SNAPPER_REPO }}
+          ref: ${{ env.SNAPPER_REF }}
+          path: _snapper
+      - name: Toolchain
+        run: |
+          rustup target add wasm32-unknown-unknown
+          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
+      - name: Build
+        working-directory: _snapper
+        run: wasm-pack build --target web --release --out-dir pkg
+      - name: Copy into vendor/
+        run: |
+          mkdir -p vendor/pixel-snapper
+          cp _snapper/pkg/spritefusion_pixel_snapper.js _snapper/pkg/spritefusion_pixel_snapper_bg.wasm vendor/pixel-snapper/
+          cp _snapper/LICENSE vendor/pixel-snapper/LICENSE
+          echo "${SNAPPER_REPO}@${SNAPPER_REF}" > vendor/pixel-snapper/SOURCE
+          rm -rf _snapper
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vendor/pixel-snapper
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Build Pixel Snapper WASM from ${SNAPPER_REF:0:7}"
+          git push
