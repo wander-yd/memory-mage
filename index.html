@@ -12,30 +12,14 @@
 <body>
 <header class="topbar">
   <span class="brand">法师对决工作台</span>
-  <nav class="tabs" aria-label="工作区"><a href="index.html" aria-current="page">场景预览</a><a href="convert.html">转换与检查</a></nav>
+  <nav class="tabs" aria-label="工作区"><a href="game.html">对战</a><a href="index.html" aria-current="page">场景预览</a><a href="convert.html">转换与检查</a></nav>
 </header>
 <main>
   <p class="muted">在画面上移动鼠标或用手指拖动，越近的图层移动越多。界面是真实的文字和按钮。</p>
 
   <div class="stage" id="stage">
     <canvas id="gl" aria-label="分层视差预览"></canvas>
-    <div class="hud" id="hud">
-      <div class="plate a"><span class="nm" id="hudNameA">Player A</span><div class="track"><div class="fill" id="hudFillA"></div></div><span class="hp" id="hudHpA">78 / 100</span></div>
-      <div class="round"><span id="hudRound">ROUND 3</span></div>
-      <div class="plate b"><span class="nm" id="hudNameB">Player B</span><div class="track"><div class="fill" id="hudFillB"></div></div><span class="hp" id="hudHpB">64 / 100</span></div>
-      <div class="band"></div>
-      <div class="deck">
-        <div class="rule" style="left:calc(380*var(--u));width:calc(206*var(--u));top:calc(29*var(--u))"></div>
-        <div class="rule" style="left:calc(1057*var(--u));width:calc(206*var(--u));top:calc(29*var(--u))"></div>
-        <h3>Choose your rhythm</h3>
-        <button type="button" class="card" data-spell="FIREBALL" aria-pressed="false" style="left:calc(92*var(--u))"><img src="assets/icons/fireball.png" alt=""><i></i><b>Fireball</b><small>Words &middot; Damage</small></button>
-        <button type="button" class="card" data-spell="ICE SHIELD" aria-pressed="false" style="left:calc(590*var(--u))"><img src="assets/icons/shield.png" alt=""><i></i><b>Ice Shield</b><small>Symbols &middot; Defense</small></button>
-        <button type="button" class="card" data-spell="LIGHTNING" aria-pressed="false" style="left:calc(1088*var(--u))"><img src="assets/icons/lightning.png" alt=""><i></i><b>Lightning</b><small>Digits &middot; Initiative</small></button>
-        <div class="rule" style="left:calc(380*var(--u));width:calc(290*var(--u));top:calc(201*var(--u))"></div>
-        <div class="rule" style="left:calc(982*var(--u));width:calc(290*var(--u));top:calc(201*var(--u))"></div>
-        <div class="budget"><span id="hudBudget">30</span>s memory budget</div>
-      </div>
-    </div>
+    <div class="hud" id="hud"></div>
     <div class="hint" id="hint">移动鼠标 / 拖动</div>
   </div>
 

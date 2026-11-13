@@ -20,18 +20,21 @@ precision mediump float;
 varying vec2 uv;
 uniform sampler2D tex, dep, la, lb;
 uniform float depthConst, useDep, zoom, alphaMul, time, anim;
-uniform vec2 off, shift;
+uniform vec2 off;
 uniform float spr, sprF; uniform vec4 sprRect; uniform vec2 sprGrid;
 uniform float bobPx, bobMid;
 uniform float isStage, wBaked, wLive, wShield, lightMul, floorTop; uniform vec2 lpos; uniform vec3 lcol;
 uniform float burst; uniform vec2 burstAt;
+uniform vec2 shiftPx, pivot; uniform float scl, flip, whiten;
 const vec2 SIZE = vec2(${f(W)}, ${f(H)});
 void main(){
   vec2 s = (uv-0.5)/zoom+0.5;
   float d = mix(depthConst, texture2D(dep, s).r, useDep);
-  vec2 q = s + off*d - shift;
-  vec2 p0 = q*SIZE;
-  if(bobPx > 0.0 && p0.y < bobMid){ q.y -= bobPx/SIZE.y; }
+  vec2 ps = (s + off*d)*SIZE;                 // scene position being drawn
+  vec2 p0 = pivot + (ps - shiftPx - pivot)/scl; // undo this layer's move / scale / mirror
+  if(flip > 0.5){ p0.x = 2.0*pivot.x - p0.x; }
+  if(bobPx > 0.0 && p0.y < bobMid){ p0.y -= bobPx; }
+  vec2 q = p0/SIZE;
   float fl = 0.0; float amb = 0.0;
   if(isStage > 0.5 && anim > 0.5){${flames}
     q.x += fl*sin(time*11.0+p0.y*0.21)*1.8/SIZE.x;
@@ -42,7 +45,8 @@ void main(){
     vec2 u = (p0-sprRect.xy)/sprRect.zw;
     c = (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0) ? vec4(0.0)
       : texture2D(tex, vec2((mod(sprF, sprGrid.x)+u.x)/sprGrid.x, (floor(sprF/sprGrid.x)+u.y)/sprGrid.y));
-  } else { c = texture2D(tex, q); }
+  } else { c = (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) ? vec4(0.0) : texture2D(tex, q); }
+  c.rgb = mix(c.rgb, vec3(c.a), whiten);
   float fk = sin(time*9.1)*0.6 + sin(time*14.7+1.3)*0.4;
   c.rgb *= 1.0 + fk*(0.10*fl + 0.045*amb);
   if(isStage > 0.5){
@@ -51,14 +55,14 @@ void main(){
     float g = exp(-0.5*dot(dd,dd)) * smoothstep(floorTop, floorTop+30.0, p0.y);
     c.rgb += texture2D(la, q).rgb*wBaked + texture2D(lb, q).rgb*wShield + c.rgb*lcol*g*wLive*lightMul;
   }
-  vec2 bd = (p0-burstAt)/(70.0+110.0*(1.0-burst)); float bg = burst*exp(-dot(bd,bd));
+  vec2 bd = (ps-burstAt)/(70.0+110.0*(1.0-burst)); float bg = burst*exp(-dot(bd,bd));
   gl_FragColor = c*alphaMul + vec4(vec3(1.0,0.72,0.30)*bg*1.3 + vec3(1.0,0.95,0.8)*bg*bg, 0.0);
 }`;
 }
 
-const UNIFORMS = ['tex', 'dep', 'la', 'lb', 'depthConst', 'useDep', 'zoom', 'alphaMul', 'time', 'anim', 'off', 'shift',
+const UNIFORMS = ['tex', 'dep', 'la', 'lb', 'depthConst', 'useDep', 'zoom', 'alphaMul', 'time', 'anim', 'off',
   'spr', 'sprF', 'sprRect', 'sprGrid', 'bobPx', 'bobMid', 'isStage', 'wBaked', 'wLive', 'wShield', 'lightMul',
-  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt'];
+  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt', 'shiftPx', 'pivot', 'scl', 'flip', 'whiten'];
 
 export function createRenderer(canvas, scene) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
@@ -114,7 +118,9 @@ export function createRenderer(canvas, scene) {
       gl.uniform1f(U.depthConst, c.depth || 0);
       gl.uniform1f(U.zoom, c.fixed ? 1 : scene.zoom);
       gl.uniform1f(U.alphaMul, c.alpha == null ? 1 : c.alpha);
-      gl.uniform2f(U.shift, (c.shift ? c.shift[0] : 0) / W, (c.shift ? c.shift[1] : 0) / H);
+      gl.uniform2f(U.shiftPx, c.shift ? c.shift[0] : 0, c.shift ? c.shift[1] : 0);
+      gl.uniform2f(U.pivot, c.pivot ? c.pivot[0] : 0, c.pivot ? c.pivot[1] : 0);
+      gl.uniform1f(U.scl, c.scale || 1); gl.uniform1f(U.flip, c.flip ? 1 : 0); gl.uniform1f(U.whiten, c.whiten || 0);
       gl.uniform1f(U.bobPx, c.bob ? c.bob.px : 0); gl.uniform1f(U.bobMid, c.bob ? c.bob.mid : 0);
       gl.uniform1f(U.spr, c.sprite ? 1 : 0);
       if (c.sprite) {

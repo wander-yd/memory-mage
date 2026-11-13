@@ -1,6 +1,6 @@
 // Scene preview: loads the scene + actor data, builds the draw list each frame.
 import { createRenderer } from './renderer.js';
-import { initHud } from './hud.js';
+import { mountHud } from './hud.js';
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -173,8 +173,26 @@ async function boot() {
   hudRow.querySelector('input').addEventListener('change', (e) => { $('hud').hidden = !e.target.checked; });
   rows.appendChild(hudRow);
 
-  initHud();
+  wireHud(mountHud($('hud')));
   draw(); requestAnimationFrame(tick);
 }
 
 boot().catch((e) => { document.getElementById('stage').innerHTML = '<p class="fail">加载失败：' + e.message + '</p>'; });
+
+// The preview page binds the HUD to the form under the scene.
+function wireHud(hud) {
+  const $ = (id) => document.getElementById(id);
+  const int = (id, lo, hi) => Math.max(lo, Math.min(hi, parseInt($(id).value, 10) || lo));
+  const sync = () => {
+    ['A', 'B'].forEach((p, i) => { hud.setHp(i, int('hp' + p, 0, 100)); hud.setName(i, $('name' + p).value); });
+    hud.setRound('ROUND ' + int('roundN', 1, 99)); hud.setBudget(int('budgetN', 1, 999));
+  };
+  ['nameA', 'hpA', 'nameB', 'hpB', 'roundN', 'budgetN'].forEach((id) => $(id).addEventListener('input', sync));
+  hud.cards.forEach((c) => c.addEventListener('click', () => {
+    const was = c.getAttribute('aria-pressed') === 'true';
+    hud.cards.forEach((o) => o.setAttribute('aria-pressed', 'false'));
+    c.setAttribute('aria-pressed', String(!was));
+    $('picked').textContent = was ? '技能卡可以直接在画面里点选。还没有选技能。' : '已选技能：' + c.dataset.spell + '。再点一次取消。';
+  }));
+  sync();
+}

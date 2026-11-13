@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Memory Mage 对战</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="icon" href="assets/icons/fireball.png">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/scene.css">
+<link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">法师对决工作台</span>
+  <nav class="tabs" aria-label="工作区"><a href="game.html" aria-current="page">对战</a><a href="index.html">场景预览</a><a href="convert.html">转换与检查</a></nav>
+</header>
+<main class="duel">
+  <div class="stage" id="stage">
+    <canvas id="gl" aria-hidden="true"></canvas>
+    <canvas id="fx" class="fx" aria-hidden="true"></canvas>
+    <div class="hud" id="hud"></div>
+  </div>
+  <section class="panel duel-panel" id="view" aria-live="polite"></section>
+  <div class="row small muted">
+    <span>同一设备 · 两位玩家轮流 · 8 回合</span>
+    <button type="button" id="restart">重新开始</button>
+    <button type="button" id="animBtn" aria-pressed="true">场景动画</button>
+  </div>
+  <details class="panel">
+    <summary><h2 style="display:inline">规则</h2></summary>
+    <div class="rules">
+      <p>每回合每位玩家把 <b>30 秒</b>分给三种魔法，分到的秒数就是该魔法的学习时间；0 秒表示这回合不用它。先依次看完所有材料，再依次回忆，每项最多 25 秒。</p>
+      <ul>
+        <li><b>火球</b>：回忆 4 个单词。每对一个得 1 颗六面骰，点数总和就是伤害。</li>
+        <li><b>冰盾</b>：在 3×3 格里把 8 个符号放回原位，中间格留空。每对 2 个 +1 防御，最多 4 点；挡下的伤害按 25% 反弹给施法者（向上取整）。护盾只在本回合有效。</li>
+        <li><b>闪电</b>：回忆 6 位数字。每对一位 +1 先攻，不造成伤害。</li>
+      </ul>
+      <p>护盾先就位，然后先攻高的一方先放火球；先攻相同则同时出手。被击倒的一方不能再出手，但同时出手的火球照常生效。反伤也可能击倒施法者。第 8 回合结束后生命高者获胜，相同为平局。</p>
+    </div>
+  </details>
+</main>
+<script type="module" src="js/game/main.js"></script>
+</body>
+</html>

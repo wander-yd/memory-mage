@@ -2,6 +2,7 @@
 
 纯静态网站，没有构建步骤，没有服务器。
 
+- `game.html`：对战（双人同屏轮流，8 回合）
 - `index.html`：场景预览（伪 3D 视差、灯光、角色动画、可改文字的界面）
 - `convert.html`：转换与检查（还原像素格、去背景、调色板、sprite sheet 导出、逐帧检查）
 
@@ -13,6 +14,9 @@
 ## 代码结构
 
 ```
+js/game/rules.js       游戏规则：出题、评分、结算（纯函数，有测试）
+js/game/stage.js       对战场景：按结算事件播放火球、冰盾、闪电、受击
+js/game/main.js        对战页的回合流程
 js/scene/renderer.js   WebGL 绘制，不知道任何角色
 js/scene/main.js       读数据、每帧生成绘制列表、控件
 js/scene/hud.js        界面文字和技能卡
@@ -29,3 +33,14 @@ js/shared/store.js     转换页把 sheet 交给场景页（只存在本机浏�
 ```
 python3 -m http.server 8000
 ```
+
+## 测试
+
+```
+node --test tests/rules.test.mjs
+```
+
+## 规则改动（相对 v0.3）
+
+- 冰盾：每复原 2 个符号 +1 防御，最多 4 点（原来对 1 个就有固定 3 点）
+- 反伤：挡下伤害的 25%，向上取整（原来向下取整，实际永远是 0）
