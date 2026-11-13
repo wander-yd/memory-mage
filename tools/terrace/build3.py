@@ -74,6 +74,20 @@ def grade(rgb):
     return np.clip(skc.lab2rgb(lab),0,1)
 for k in order: L[k][...,:3]=grade(L[k][...,:3])
 for k in LA: LA[k][...,:3]*=K[0]                                  # keep firelight warm, scale with the new contrast
+# look of the reference: flatter texture, darker/softer foreground, soft light falloff, moon halo
+def ablur(x,s):
+    return np.stack([ndi.gaussian_filter(x[...,i],s) for i in range(x.shape[-1])],-1) if s>0 else x
+LOOK={'sky':(1.0,1.0,0.4),'wall':(0.97,0.9,0.4),'floor':(1.02,0.9,0.4),'arch':(0.95,0.9,0.45),'pillar':(0.85,0.9,0.9),'rocks':(0.6,0.8,1.8)}
+for k,(bright,detail,soft) in LOOK.items():
+    a=L[k]; pm=a[...,:3]*a[...,3:]
+    bigA=ndi.gaussian_filter(a[...,3],10)[...,None]+1e-4; base=ablur(pm,10)/bigA
+    rgb=np.where(a[...,3:]>0.01,(base+(a[...,:3]-base)*detail)*bright,0)
+    pm=np.dstack([np.clip(rgb,0,1)*a[...,3:],a[...,3:]]); pm=ablur(pm,soft)
+    al=pm[...,3:]; L[k]=np.dstack([np.where(al>1e-3,pm[...,:3]/np.maximum(al,1e-3),0),al]).astype(np.float32)
+    if k in LA: LA[k][...,:3]=ablur(LA[k][...,:3]*bright,(8 if k!='floor' else 6))
+LA['floor'][...,:3]=np.stack([ndi.gaussian_filter(LA['floor'][...,i],(10,5)) for i in range(3)],-1)
+sk=L['sky'][...,:3]; lum=sk.mean(-1); halo=ablur(sk*(lum>0.7)[...,None],22)*1.8
+L['sky'][...,:3]=np.clip(sk+halo*np.array([0.75,0.85,1.0]),0,1)
 for k in order:
     Image.fromarray((L[k]*255+.5).astype(np.uint8)).save(f'v5/{k}.png',optimize=True)
     if k in LA:

@@ -10,7 +10,8 @@
    "name": "天空、远山、废墟",
    "file": "assets/layers/terrace/sky.png",
    "depth": 0.015,
-   "margin": 80
+   "margin": 80,
+   "fog": 0.15
   },
   {
    "id": "wall",
@@ -18,7 +19,8 @@
    "file": "assets/layers/terrace/wall.png",
    "depth": 0.09,
    "lit": true,
-   "margin": 80
+   "margin": 80,
+   "fog": 0.22
   },
   {
    "id": "wallLight",
@@ -28,14 +30,15 @@
    "flicker": 0.22,
    "margin": 80,
    "depth": 0.09,
-   "firelight": true
+   "firelight": true,
+   "fog": 0.22
   },
   {
    "id": "torchR",
-   "name": "矮墙火盆火焰（像素 4 帧）",
+   "name": "矮墙火盆火焰（4 帧，柔化）",
    "depth": 0.09,
    "anim": {
-    "sheet": "assets/layers/terrace/fire_sheet.png",
+    "sheet": "assets/layers/terrace/fire_sheet_soft.png",
     "rect": [
      731,
      206,
@@ -51,14 +54,25 @@
    "glow": {
     "file": "assets/layers/terrace/torch_glow.png",
     "rect": [
-     697,
-     180,
-     130,
-     130
+     677.0,
+     160.0,
+     170,
+     170
     ],
-    "alpha": 0.45
+    "alpha": 0.65
    },
-   "pixel": true
+   "pixel": false,
+   "fog": 0.2,
+   "core": {
+    "file": "assets/layers/terrace/torch_core.png",
+    "rect": [
+     742.0,
+     230.0,
+     40,
+     40
+    ],
+    "alpha": 0.8
+   }
   },
   {
    "id": "floor",
@@ -66,7 +80,8 @@
    "file": "assets/layers/terrace/floor.png",
    "depthMap": "assets/layers/2_stage_depth.png",
    "lit": true,
-   "margin": 80
+   "margin": 80,
+   "fog": 0.25
   },
   {
    "id": "floorLight",
@@ -76,7 +91,8 @@
    "flicker": 0.22,
    "margin": 80,
    "depthMap": "assets/layers/2_stage_depth.png",
-   "firelight": true
+   "firelight": true,
+   "fog": 0.25
   },
   {
    "id": "shield",
@@ -84,7 +100,8 @@
    "file": "assets/layers/terrace/shield.png",
    "pulse": 0.07,
    "shield": true,
-   "depth": 0.183
+   "depth": 0.183,
+   "fog": 0.15
   },
   {
    "id": "blue",
@@ -105,7 +122,8 @@
    "file": "assets/layers/terrace/arch.png",
    "depth": 0.29,
    "lit": true,
-   "margin": 80
+   "margin": 80,
+   "fog": 0.1
   },
   {
    "id": "leftLight",
@@ -115,14 +133,15 @@
    "flicker": 0.22,
    "margin": 80,
    "depth": 0.29,
-   "firelight": true
+   "firelight": true,
+   "fog": 0.1
   },
   {
    "id": "torchL",
-   "name": "拱门火盆火焰（像素 4 帧）",
+   "name": "拱门火盆火焰（4 帧，柔化）",
    "depth": 0.29,
    "anim": {
-    "sheet": "assets/layers/terrace/fire_sheet.png",
+    "sheet": "assets/layers/terrace/fire_sheet_soft.png",
     "rect": [
      39,
      143,
@@ -138,21 +157,33 @@
    "glow": {
     "file": "assets/layers/terrace/torch_glow.png",
     "rect": [
-     -9,
-     125,
-     220,
-     220
+     -49.0,
+     67.0,
+     300,
+     300
     ],
-    "alpha": 0.5
+    "alpha": 0.75
    },
-   "pixel": true
+   "pixel": false,
+   "fog": 0.08,
+   "core": {
+    "file": "assets/layers/terrace/torch_core.png",
+    "rect": [
+     66.0,
+     187.0,
+     70,
+     70
+    ],
+    "alpha": 0.9
+   }
   },
   {
    "id": "pillar",
    "name": "右侧柱子",
    "file": "assets/layers/terrace/pillar.png",
    "depth": 0.37,
-   "margin": 80
+   "margin": 80,
+   "fog": 0.08
   },
   {
    "id": "pillarLight",
@@ -162,7 +193,8 @@
    "flicker": 0.22,
    "margin": 80,
    "depth": 0.37,
-   "firelight": true
+   "firelight": true,
+   "fog": 0.08
   },
   {
    "id": "redShadow",
@@ -170,7 +202,8 @@
    "file": "assets/layers/terrace/red_shadow.png",
    "depth": 0.503,
    "mage": 0,
-   "shadow": true
+   "shadow": true,
+   "fog": 0.06
   },
   {
    "id": "red",
@@ -188,7 +221,8 @@
    "name": "前景石块",
    "file": "assets/layers/terrace/rocks.png",
    "depth": 0.75,
-   "margin": 80
+   "margin": 80,
+   "fog": 0.05
   },
   {
    "id": "rocksLight",
@@ -198,7 +232,8 @@
    "flicker": 0.22,
    "margin": 80,
    "depth": 0.75,
-   "firelight": true
+   "firelight": true,
+   "fog": 0.05
   }
  ],
  "lights": {
@@ -240,11 +275,11 @@
   {
    "at": [
     101,
-    225
+    212
    ],
    "r": [
-    34,
-    48
+    40,
+    46
    ],
    "glowAt": [
     101,
@@ -259,11 +294,11 @@
   {
    "at": [
     762,
-    240
+    238
    ],
    "r": [
-    20,
-    28
+    22,
+    26
    ],
    "glowAt": [
     762,
@@ -304,7 +339,8 @@
     0.74,
     0.62,
     0.66
-   ]
+   ],
+   "fog": 0.06
   },
   {
    "foot": [
@@ -333,7 +369,8 @@
     0.62,
     0.66,
     0.84
-   ]
+   ],
+   "fog": 0.2
   }
  ],
  "shield": {
@@ -347,5 +384,13 @@
   ]
  },
  "name": "月下石台",
- "actor": "redMageBack"
+ "actor": "redMageBack",
+ "heat": true,
+ "fog": {
+  "color": [
+   0.11,
+   0.11,
+   0.2
+  ]
+ }
 }

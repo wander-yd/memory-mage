@@ -22,13 +22,25 @@ export function mountScenePicker(select) {
   });
 }
 // Live effect settings shared by both pages.
-export const fx = { lightK: 1 };
-const LIGHT_KEY = 'studio.lightK.v1';
-function readLight() { try { return JSON.parse(localStorage.getItem(LIGHT_KEY) || '{}') || {}; } catch (e) { return {}; } }
-export function saveLight(k) {
-  fx.lightK = k; const all = readLight(); all[currentSceneId()] = k;
-  try { localStorage.setItem(LIGHT_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
+export const FX_DEFAULTS = { lightK: 1, fogK: 1, flickSpeed: 1 };
+export const fx = { ...FX_DEFAULTS };
+const FX_KEY = 'studio.fx.v1';
+function readFx() { try { return JSON.parse(localStorage.getItem(FX_KEY) || '{}') || {}; } catch (e) { return {}; } }
+export function saveFx(name, v) {
+  fx[name] = v; const all = readFx(), id = currentSceneId(); all[id] = { ...(all[id] || {}), [name]: v };
+  try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
 }
+export function clearFx() {
+  Object.assign(fx, FX_DEFAULTS); const all = readFx(); delete all[currentSceneId()];
+  try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
+}
+/** Slow, uneven firelight swell, about once a second; returns -1..1. */
+export function flickVal(now, seed = 0) {
+  const t = now / 1000 * fx.flickSpeed * Math.PI * 2 + seed;
+  return 0.55 * Math.sin(t * 0.9) + 0.3 * Math.sin(t * 0.53 + 1.1) + 0.15 * Math.sin(t * 1.37 + 2.3);
+}
+/** Fog strength for a layer (or mage), scaled by the live slider. */
+export const fogOf = (v) => (v || 0) * fx.fogK;
 // Per-browser speed overrides for animated layers: { sceneId: { layerId: fps } }.
 const FPS_KEY = 'studio.animFps.v1';
 function readFps() { try { return JSON.parse(localStorage.getItem(FPS_KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -43,7 +55,7 @@ export function clearFps() {
 /** Load the chosen scene plus its actors; layers may also carry an animated sheet and a glow sprite. */
 export async function loadSceneData() {
   const [scene, actors] = await Promise.all([sceneFile(), 'data/actors.json'].map((u) => fetch(u).then((r) => r.json())));
-  const lk = readLight()[currentSceneId()]; fx.lightK = lk >= 0 ? lk : 1;
+  Object.assign(fx, FX_DEFAULTS, readFx()[currentSceneId()] || {});
   const over = readFps()[currentSceneId()] || {};
   for (const l of scene.layers) if (l.anim) { l.anim.defaultFps = l.anim.fps; if (over[l.id] > 0) l.anim.fps = over[l.id]; }
   return { scene, actors, actor: actors[scene.actor || 'redMage'] };
@@ -51,10 +63,11 @@ export async function loadSceneData() {
 /** Draw calls for an animated, additive torch layer (flame sheet + flickering glow). */
 export function torchCalls(l, now, anim) {
   const a = l.anim, f = anim ? Math.floor(now / 1000 * a.fps) % a.frames : 0;
-  const flick = anim ? 1 + 0.12 * Math.sin(now * 0.011 + a.rect[0]) + 0.08 * Math.sin(now * 0.023 + 1.7) : 1;
-  const out = [];
-  if (l.glow && l.glowTex) out.push({ tex: l.glowTex, depth: l.depth, add: true, alpha: l.glow.alpha * flick * fx.lightK, sprite: { rect: l.glow.rect, cols: 1, rows: 1, frame: 0 } });
-  out.push({ tex: l.tex, depth: l.depth, add: a.add !== false, sprite: { rect: a.rect, cols: a.cols, rows: a.rows, frame: f } });
+  const flick = anim ? 1 + 0.18 * flickVal(now, a.rect[0] * 0.01) : 1;
+  const out = [], fog = fogOf(l.fog);
+  if (l.glow && l.glowTex) out.push({ tex: l.glowTex, depth: l.depth, add: true, fog, alpha: l.glow.alpha * flick * fx.lightK, sprite: { rect: l.glow.rect, cols: 1, rows: 1, frame: 0 } });
+  out.push({ tex: l.tex, depth: l.depth, add: a.add !== false, fog: fog * 0.5, sprite: { rect: a.rect, cols: a.cols, rows: a.rows, frame: f } });
+  if (l.core && l.coreTex) out.push({ tex: l.coreTex, depth: l.depth, add: true, alpha: l.core.alpha * (0.85 + 0.15 * flick) * fx.lightK, sprite: { rect: l.core.rect, cols: 1, rows: 1, frame: 0 } });
   return out;
 }
 /** Start texture loads for one layer; returns promises. */
@@ -64,5 +77,6 @@ export function loadLayer(R, l) {
   if (file) jobs.push(R.loadTexture(file, !!l.pixel).then((t) => { l.tex = t; }));
   if (l.depthMap) jobs.push(R.loadTexture(l.depthMap).then((t) => { l.depTex = t; }));
   if (l.glow) jobs.push(R.loadTexture(l.glow.file).then((t) => { l.glowTex = t; }));
+  if (l.core) jobs.push(R.loadTexture(l.core.file).then((t) => { l.coreTex = t; }));
   return jobs;
 }

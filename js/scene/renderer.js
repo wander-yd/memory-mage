@@ -11,6 +11,9 @@ function fragmentSource(scene) {
     { vec2 a = (p0-vec2(${f(fl.at[0])},${f(fl.at[1])}))/vec2(${f(fl.r[0])},${f(fl.r[1])});
       vec2 b = (p0-vec2(${f(fl.glowAt[0])},${f(fl.glowAt[1])}))/vec2(${f(fl.glowR[0])},${f(fl.glowR[1])});
       fl += exp(-dot(a,a)); amb += ${Number(fl.glow).toFixed(2)}*exp(-dot(b,b)); }`).join('');
+  const rising = scene.heat ? scene.flames.map((fl) => `
+    { vec2 a = (p0-vec2(${f(fl.at[0])},${f(fl.at[1])}))/vec2(${f(fl.r[0])},${f(fl.r[1])});
+      heat += exp(-a.x*a.x*1.4) * exp(-pow(max(-a.y,0.0)/2.6,2.0)) * smoothstep(1.3,0.3,a.y); }`).join('') : '';
   return `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
@@ -27,6 +30,7 @@ uniform float isStage, wBaked, wLive, wShield, lightMul, floorTop; uniform vec2 
 uniform float burst; uniform vec2 burstAt;
 uniform vec2 shiftPx, pivot; uniform float scl, flip, whiten;
 uniform float marg, addMode; uniform vec3 tint;
+uniform float flick, heatK, fogAmt, fogDep; uniform vec3 fogCol;
 const vec2 SIZE = vec2(${f(W)}, ${f(H)});
 void main(){
   vec2 s = (uv-0.5)/zoom+0.5;
@@ -35,6 +39,11 @@ void main(){
   vec2 p0 = pivot + (ps - shiftPx - pivot)/scl; // undo this layer's move / scale / mirror
   if(flip > 0.5){ p0.x = 2.0*pivot.x - p0.x; }
   if(bobPx > 0.0 && p0.y < bobMid){ p0.y -= bobPx; }
+  float heat = 0.0;
+  if(anim > 0.5){${rising}
+    p0.x += heat*heatK*(sin(time*8.0+p0.y*0.23)*1.6 + sin(time*13.0+p0.y*0.51)*0.7);
+    p0.y += heat*heatK*sin(time*5.7+p0.x*0.29)*1.1;
+  }
   vec2 lq = p0/SIZE;                          // view space (baked light maps)
   vec2 q = (p0+marg)/(SIZE+2.0*marg);          // layer image space: layers may extend past the view by marg px
   float fl = 0.0; float amb = 0.0;
@@ -50,7 +59,7 @@ void main(){
   } else { c = (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) ? vec4(0.0) : texture2D(tex, q); }
   c.rgb *= tint;                               // scene colour cast on mages (premultiplied, so alpha stays)
   c.rgb = mix(c.rgb, vec3(c.a), whiten);
-  float fk = sin(time*9.1)*0.6 + sin(time*14.7+1.3)*0.4;
+  float fk = ${scene.heat ? 'flick' : 'sin(time*9.1)*0.6 + sin(time*14.7+1.3)*0.4'};
   c.rgb *= 1.0 + fk*(0.10*fl + 0.045*amb);
   if(isStage > 0.5){
     float sc = clamp((lpos.y-285.0)/259.0, 0.25, 1.6);
@@ -59,6 +68,8 @@ void main(){
     c.rgb += texture2D(la, lq).rgb*wBaked + texture2D(lb, lq).rgb*wShield + c.rgb*lcol*g*wLive*lightMul;
   }
   vec2 bd = (ps-burstAt)/(70.0+110.0*(1.0-burst)); float bg = burst*exp(-dot(bd,bd));
+  float fo = fogAmt * mix(1.0, pow(1.0-clamp(d,0.0,1.0), 1.3), fogDep);   // depth-mapped layers: far rows get more fog
+  if(addMode > 0.5){ c.rgb *= 1.0 - 0.6*fo; } else { c.rgb = mix(c.rgb, fogCol*c.a, fo); }
   if(addMode > 0.5){ c.a = 0.0; }             // additive layer: black background adds nothing
   gl_FragColor = c*alphaMul + vec4(vec3(1.0,0.72,0.30)*bg*1.3 + vec3(1.0,0.95,0.8)*bg*bg, 0.0);
 }`;
@@ -66,7 +77,7 @@ void main(){
 
 const UNIFORMS = ['tex', 'dep', 'la', 'lb', 'depthConst', 'useDep', 'zoom', 'alphaMul', 'time', 'anim', 'off',
   'spr', 'sprF', 'sprRect', 'sprGrid', 'bobPx', 'bobMid', 'isStage', 'wBaked', 'wLive', 'wShield', 'lightMul',
-  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt', 'shiftPx', 'pivot', 'scl', 'flip', 'whiten', 'marg', 'addMode', 'tint'];
+  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt', 'shiftPx', 'pivot', 'scl', 'flip', 'whiten', 'marg', 'addMode', 'tint', 'flick', 'heatK', 'fogAmt', 'fogDep', 'fogCol'];
 
 export function createRenderer(canvas, scene) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
@@ -116,6 +127,8 @@ export function createRenderer(canvas, scene) {
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform2f(U.off, frame.off[0] / W, frame.off[1] / H);
     gl.uniform1f(U.time, frame.time); gl.uniform1f(U.anim, frame.anim ? 1 : 0);
+    gl.uniform1f(U.flick, frame.flick || 0); gl.uniform1f(U.heatK, frame.heatK ?? 1);
+    gl.uniform3f(U.fogCol, ...(scene.fog ? scene.fog.color : [0, 0, 0]));
     for (const c of calls) {
       bind(0, c.tex); bind(1, c.dep || c.tex);
       gl.uniform1f(U.useDep, c.dep ? 1 : 0);
@@ -125,6 +138,7 @@ export function createRenderer(canvas, scene) {
       gl.uniform2f(U.shiftPx, c.shift ? c.shift[0] : 0, c.shift ? c.shift[1] : 0);
       gl.uniform2f(U.pivot, c.pivot ? c.pivot[0] : 0, c.pivot ? c.pivot[1] : 0);
       gl.uniform1f(U.marg, c.sprite ? 0 : (c.margin || 0)); gl.uniform1f(U.addMode, c.add ? 1 : 0); gl.uniform3f(U.tint, ...(c.tint || [1, 1, 1]));
+      gl.uniform1f(U.fogAmt, c.fog || 0); gl.uniform1f(U.fogDep, c.dep && c.fog ? 1 : 0);
       gl.uniform1f(U.scl, c.scale || 1); gl.uniform1f(U.flip, c.flip ? 1 : 0); gl.uniform1f(U.whiten, c.whiten || 0);
       gl.uniform1f(U.bobPx, c.bob ? c.bob.px : 0); gl.uniform1f(U.bobMid, c.bob ? c.bob.mid : 0);
       gl.uniform1f(U.spr, c.sprite ? 1 : 0);

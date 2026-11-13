@@ -2,7 +2,7 @@
 import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
-import { loadSceneData, mountScenePicker, loadLayer, torchCalls, saveFps, clearFps, fx, saveLight } from '../shared/scenes.js';
+import { loadSceneData, mountScenePicker, loadLayer, torchCalls, saveFps, clearFps, fx, saveFx, clearFx, flickVal, fogOf, FX_DEFAULTS } from '../shared/scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -65,23 +65,24 @@ async function boot() {
       if (l.actor) {
         if (!castVis && S.useCustom) {
           const n = custom.frames, f = S.anim ? Math.floor(now / 1000 * custom.fps) % n : 0;
-          calls.push({ tex: custom.tex, depth: actor.depth, tint: scene.mages[0].tint, sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: f } });
+          calls.push({ tex: custom.tex, depth: actor.depth, tint: scene.mages[0].tint, fog: fogOf(scene.mages[0].fog), sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: f } });
         } else if (!castVis) {
           const f = S.anim ? Math.floor(now / 1000 * idle.fps) % idle.frames : 0;
-          calls.push({ tex: idle.tex, depth: actor.depth, tint: scene.mages[0].tint, sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
+          calls.push({ tex: idle.tex, depth: actor.depth, tint: scene.mages[0].tint, fog: fogOf(scene.mages[0].fog), sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
         } else {
           const f = S.casting ? Math.min(cast.frames - 1, Math.floor(S.castE / frameMs)) : cast.holdFrame;
           const sprite = { rect: cast.rect, cols: cast.cols, rows: cast.rows, frame: f };
-          calls.push({ tex: cast.tex, depth: actor.depth, sprite, tint: scene.mages[0].tint });
+          calls.push({ tex: cast.tex, depth: actor.depth, sprite, tint: scene.mages[0].tint, fog: fogOf(scene.mages[0].fog) });
           if (S.casting && cast.fxTex) calls.push({ tex: cast.fxTex, depth: actor.depth, sprite });
         }
         continue;
       }
       if (l.anim) { calls.push(...torchCalls(l, now, S.anim)); continue; }
       const c = { tex: l.tex, dep: l.depTex, depth: l.depth, margin: l.margin, add: l.add };
-      if (l.flicker && S.anim) c.alpha = 1 + l.flicker * (0.6 * Math.sin(now * 0.011) + 0.4 * Math.sin(now * 0.023 + 1.7));
+      if (l.flicker && S.anim) c.alpha = 1 + l.flicker * flickVal(now);
       if (l.firelight) c.alpha = (c.alpha ?? 1) * fx.lightK;
       if (l.mage != null && scene.mages[l.mage].tint) c.tint = scene.mages[l.mage].tint;
+      c.fog = fogOf(l.mage != null ? scene.mages[l.mage].fog : l.fog);
       if (l.bob && S.anim && Math.floor(now / l.bob.ms) % 2 === 1) c.bob = l.bob;
       if (l.pulse) { c.alpha = 1 + l.pulse * pulse + 0.9 * S.flash; c.burst = { amount: S.flash, at: P.impactAt }; }
       if (l.projectile) {
@@ -101,7 +102,7 @@ async function boot() {
       }
       calls.push(c);
     }
-    R.render({ off: [S.cur[0] * S.amp, S.cur[1] * S.amp * 0.4], time: now / 1000, anim: S.anim }, calls);
+    R.render({ off: [S.cur[0] * S.amp, S.cur[1] * S.amp * 0.4], time: now / 1000, anim: S.anim, flick: S.anim ? flickVal(now) : 0 }, calls);
   }
 
   function tick(t) {
@@ -194,12 +195,15 @@ async function boot() {
       $('fpsRows').appendChild(lab);
       return { set, reset: () => { set(l.anim.defaultFps); } };
     });
-    $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(); saveLight(1); lk.value = 1; lkOut.textContent = '1.00×'; draw(); });
-    const lab = document.createElement('label'); lab.className = 'ctl';
-    lab.innerHTML = `火光强度<input type="range" min="0" max="2" step="0.05" value="${fx.lightK}" aria-label="火光强度"><output class="num">${fx.lightK.toFixed(2)}×</output>`;
-    const lk = lab.querySelector('input'), lkOut = lab.querySelector('output');
-    lk.addEventListener('input', () => { saveLight(+lk.value); lkOut.textContent = (+lk.value).toFixed(2) + '×'; draw(); });
-    $('fpsRows').appendChild(lab);
+    const fxSliders = [['lightK', '火光强度', 0, 2, 0.05], ['fogK', '雾的浓度', 0, 2, 0.05], ['flickSpeed', '闪烁速度', 0.2, 3, 0.05]].map(([key, label, lo, hi, step]) => {
+      const lab = document.createElement('label'); lab.className = 'ctl';
+      lab.innerHTML = `${label}<input type="range" min="${lo}" max="${hi}" step="${step}" value="${fx[key]}" aria-label="${label}"><output class="num">${fx[key].toFixed(2)}×</output>`;
+      const input = lab.querySelector('input'), out = lab.querySelector('output');
+      input.addEventListener('input', () => { saveFx(key, +input.value); out.textContent = (+input.value).toFixed(2) + '×'; draw(); });
+      $('fpsRows').appendChild(lab);
+      return () => { input.value = FX_DEFAULTS[key]; out.textContent = FX_DEFAULTS[key].toFixed(2) + '×'; };
+    });
+    $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(); clearFx(); fxSliders.forEach((r) => r()); draw(); });
   }
 
   wireHud(mountHud($('hud')));
