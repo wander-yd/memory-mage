@@ -21,9 +21,22 @@ export function mountScenePicker(select) {
     location.hash = select.value; location.reload();
   });
 }
+// Per-browser speed overrides for animated layers: { sceneId: { layerId: fps } }.
+const FPS_KEY = 'studio.animFps.v1';
+function readFps() { try { return JSON.parse(localStorage.getItem(FPS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+export function saveFps(layerId, fps) {
+  const all = readFps(), id = currentSceneId(); all[id] = { ...(all[id] || {}), [layerId]: fps };
+  try { localStorage.setItem(FPS_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
+}
+export function clearFps() {
+  const all = readFps(); delete all[currentSceneId()];
+  try { localStorage.setItem(FPS_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
+}
 /** Load the chosen scene plus its actors; layers may also carry an animated sheet and a glow sprite. */
 export async function loadSceneData() {
   const [scene, actors] = await Promise.all([sceneFile(), 'data/actors.json'].map((u) => fetch(u).then((r) => r.json())));
+  const over = readFps()[currentSceneId()] || {};
+  for (const l of scene.layers) if (l.anim) { l.anim.defaultFps = l.anim.fps; if (over[l.id] > 0) l.anim.fps = over[l.id]; }
   return { scene, actors, actor: actors[scene.actor || 'redMage'] };
 }
 /** Draw calls for an animated, additive torch layer (flame sheet + flickering glow). */

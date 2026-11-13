@@ -2,7 +2,7 @@
 import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
-import { loadSceneData, mountScenePicker, loadLayer, torchCalls } from '../shared/scenes.js';
+import { loadSceneData, mountScenePicker, loadLayer, torchCalls, saveFps, clearFps } from '../shared/scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -174,6 +174,26 @@ async function boot() {
   hudRow.innerHTML = '<td><input type="checkbox" id="on-hud" checked aria-label="显示界面"></td><td>界面（固定，文字可改）</td><td class="file">网页元素 + icons/*.png</td><td class="num">不移动</td>';
   hudRow.querySelector('input').addEventListener('change', (e) => { $('hud').hidden = !e.target.checked; });
   rows.appendChild(hudRow);
+
+  // animation speed sliders, one per animated layer
+  const animLayers = layers.filter((l) => l.anim);
+  if (animLayers.length) {
+    $('animBox').hidden = false;
+    const inputs = animLayers.map((l) => {
+      const lab = document.createElement('label'); lab.className = 'ctl';
+      lab.innerHTML = `${l.name}<input type="range" min="1" max="24" step="1" value="${l.anim.fps}" aria-label="${l.name} 帧率"><output class="num">${l.anim.fps} 帧/秒</output>`;
+      const input = lab.querySelector('input'), out = lab.querySelector('output');
+      const set = (v) => { l.anim.fps = v; input.value = v; out.textContent = v + ' 帧/秒'; saveFps(l.id, v); };
+      input.addEventListener('input', () => {
+        const v = +input.value;
+        if ($('fpsLink').checked) inputs.forEach((x) => x.set(v)); else set(v);
+        draw();
+      });
+      $('fpsRows').appendChild(lab);
+      return { set, reset: () => { set(l.anim.defaultFps); } };
+    });
+    $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(); draw(); });
+  }
 
   wireHud(mountHud($('hud')));
   draw(); requestAnimationFrame(tick);

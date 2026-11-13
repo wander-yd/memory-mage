@@ -33,6 +33,15 @@
     <button type="button" id="cast" class="primary">发射火球</button>
   </div>
 
+  <section class="panel" id="animBox" hidden aria-labelledby="h-anim">
+    <div class="row"><h2 id="h-anim">动画速度</h2><span class="muted small">只存在这个浏览器里，对战页也会用。调好后把数字告诉 Claude，写进场景文件就对所有人生效。</span></div>
+    <div class="row" id="fpsRows"></div>
+    <div class="row">
+      <label class="c"><input type="checkbox" id="fpsLink">全部一起调</label>
+      <button type="button" id="fpsReset">恢复默认</button>
+    </div>
+  </section>
+
   <section class="panel custom" id="customBox" hidden>
     <h2>来自转换器的 sheet</h2>
     <p>正在用它替换红法师的待机动画：<span id="customName" class="num"></span></p>
