@@ -32,7 +32,7 @@ export function torchCalls(l, now, anim) {
   const flick = anim ? 1 + 0.12 * Math.sin(now * 0.011 + a.rect[0]) + 0.08 * Math.sin(now * 0.023 + 1.7) : 1;
   const out = [];
   if (l.glow && l.glowTex) out.push({ tex: l.glowTex, depth: l.depth, add: true, alpha: l.glow.alpha * flick, sprite: { rect: l.glow.rect, cols: 1, rows: 1, frame: 0 } });
-  out.push({ tex: l.tex, depth: l.depth, add: true, sprite: { rect: a.rect, cols: a.cols, rows: a.rows, frame: f } });
+  out.push({ tex: l.tex, depth: l.depth, add: a.add !== false, sprite: { rect: a.rect, cols: a.cols, rows: a.rows, frame: f } });
   return out;
 }
 /** Start texture loads for one layer; returns promises. */

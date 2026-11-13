@@ -21,32 +21,43 @@
    "margin": 80
   },
   {
+   "id": "wallLight",
+   "name": "火光：远柱和矮墙",
+   "file": "assets/layers/terrace/wall_light.jpg",
+   "add": true,
+   "flicker": 0.22,
+   "margin": 80,
+   "depth": 0.09
+  },
+  {
    "id": "torchR",
-   "name": "矮墙火盆火焰（right.mp4）",
+   "name": "矮墙火盆火焰（像素 4 帧）",
    "depth": 0.09,
    "anim": {
-    "sheet": "assets/layers/terrace/torch_right.jpg",
+    "sheet": "assets/layers/terrace/fire_sheet.png",
     "rect": [
-     715.7,
-     221.5,
-     83.6,
-     57.5
+     731,
+     206,
+     64,
+     64
     ],
-    "cols": 7,
-    "rows": 7,
-    "frames": 49,
-    "fps": 24
+    "cols": 4,
+    "rows": 1,
+    "frames": 4,
+    "fps": 8,
+    "add": false
    },
    "glow": {
     "file": "assets/layers/terrace/torch_glow.png",
     "rect": [
      697,
-     196,
-     120,
-     120
+     180,
+     130,
+     130
     ],
     "alpha": 0.45
-   }
+   },
+   "pixel": true
   },
   {
    "id": "floor",
@@ -57,13 +68,13 @@
    "margin": 80
   },
   {
-   "id": "floorGlow",
-   "name": "地面火光反射",
-   "file": "assets/layers/terrace/floor_glow.png",
-   "depthMap": "assets/layers/2_stage_depth.png",
+   "id": "floorLight",
+   "name": "火光：地面反光",
+   "file": "assets/layers/terrace/floor_light.jpg",
    "add": true,
-   "flicker": 0.15,
-   "margin": 80
+   "flicker": 0.22,
+   "margin": 80,
+   "depthMap": "assets/layers/2_stage_depth.png"
   },
   {
    "id": "shield",
@@ -95,32 +106,43 @@
    "margin": 80
   },
   {
+   "id": "leftLight",
+   "name": "火光：拱门墙",
+   "file": "assets/layers/terrace/arch_light.jpg",
+   "add": true,
+   "flicker": 0.22,
+   "margin": 80,
+   "depth": 0.29
+  },
+  {
    "id": "torchL",
-   "name": "拱门火盆火焰（left.mp4）",
+   "name": "拱门火盆火焰（像素 4 帧）",
    "depth": 0.29,
    "anim": {
-    "sheet": "assets/layers/terrace/torch_left.jpg",
+    "sheet": "assets/layers/terrace/fire_sheet.png",
     "rect": [
-     98.4,
-     182.9,
-     125.5,
-     98.8
+     39,
+     143,
+     128,
+     128
     ],
-    "cols": 7,
-    "rows": 7,
-    "frames": 49,
-    "fps": 24
+    "cols": 4,
+    "rows": 1,
+    "frames": 4,
+    "fps": 8,
+    "add": false
    },
    "glow": {
     "file": "assets/layers/terrace/torch_glow.png",
     "rect": [
-     60,
-     150,
-     200,
-     200
+     -9,
+     125,
+     220,
+     220
     ],
     "alpha": 0.5
-   }
+   },
+   "pixel": true
   },
   {
    "id": "pillar",
@@ -128,6 +150,15 @@
    "file": "assets/layers/terrace/pillar.png",
    "depth": 0.37,
    "margin": 80
+  },
+  {
+   "id": "pillarLight",
+   "name": "火光：右柱",
+   "file": "assets/layers/terrace/pillar_light.jpg",
+   "add": true,
+   "flicker": 0.22,
+   "margin": 80,
+   "depth": 0.37
   },
   {
    "id": "redShadow",
@@ -154,6 +185,15 @@
    "file": "assets/layers/terrace/rocks.png",
    "depth": 0.75,
    "margin": 80
+  },
+  {
+   "id": "rocksLight",
+   "name": "火光：前景石块",
+   "file": "assets/layers/terrace/rocks_light.jpg",
+   "add": true,
+   "flicker": 0.22,
+   "margin": 80,
+   "depth": 0.75
   }
  ],
  "lights": {
@@ -194,16 +234,16 @@
  "flames": [
   {
    "at": [
-    160,
-    240
+    101,
+    225
    ],
    "r": [
-    30,
-    44
+    34,
+    48
    ],
    "glowAt": [
-    160,
-    300
+    101,
+    290
    ],
    "glowR": [
     300,
@@ -213,16 +253,16 @@
   },
   {
    "at": [
-    757,
-    255
+    762,
+    240
    ],
    "r": [
-    18,
-    26
+    20,
+    28
    ],
    "glowAt": [
-    757,
-    300
+    762,
+    290
    ],
    "glowR": [
     170,
