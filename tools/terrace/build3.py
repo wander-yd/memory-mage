@@ -65,7 +65,7 @@ ref=np.asarray(Image.open('/mnt/user-data/attachments/61e5cfbb-dfb9-5f52-bc9c-90
 cur=composite(); small=np.asarray(Image.fromarray((cur*255).astype(np.uint8)).resize((ref.shape[1],ref.shape[0]),Image.LANCZOS),dtype=np.float32)/255
 mk=bgmask(*ref.shape[:2]); lr=skc.rgb2lab(ref)[mk]; lc=skc.rgb2lab(small)[mk]
 mR,sR,mC,sC=lr.mean(0),lr.std(0),lc.mean(0),lc.std(0)
-K=np.clip(sR/np.maximum(sC,1e-3),0.6,1.3)
+K=np.clip(sR/np.maximum(sC,1e-3),0.6,1.3); K[0]*=0.9                       # a bit less background contrast so the mages stand out
 print('grade Lab mean',np.round(mC,1),'->',np.round(mR,1),'contrast x',np.round(K,2))
 def grade(rgb):
     lab=skc.rgb2lab(rgb); lab=(lab-mC)*K+mR
@@ -77,7 +77,7 @@ for k in LA: LA[k][...,:3]*=K[0]                                  # keep firelig
 # look of the reference: flatter texture, darker/softer foreground, soft light falloff, moon halo
 def ablur(x,s):
     return np.stack([ndi.gaussian_filter(x[...,i],s) for i in range(x.shape[-1])],-1) if s>0 else x
-LOOK={'sky':(1.0,1.0,0.4),'wall':(0.97,0.9,0.4),'floor':(1.02,0.9,0.4),'arch':(0.95,0.9,0.45),'pillar':(0.85,0.9,0.9),'rocks':(0.6,0.8,1.8)}
+LOOK={'sky':(1.0,1.0,0),'wall':(0.97,1.0,0),'floor':(1.0,1.0,0),'arch':(0.96,1.0,0),'pillar':(0.9,1.0,0),'rocks':(0.7,1.0,0)}
 for k,(bright,detail,soft) in LOOK.items():
     a=L[k]; pm=a[...,:3]*a[...,3:]
     bigA=ndi.gaussian_filter(a[...,3],10)[...,None]+1e-4; base=ablur(pm,10)/bigA
@@ -86,7 +86,7 @@ for k,(bright,detail,soft) in LOOK.items():
     al=pm[...,3:]; L[k]=np.dstack([np.where(al>1e-3,pm[...,:3]/np.maximum(al,1e-3),0),al]).astype(np.float32)
     if k in LA: LA[k][...,:3]=ablur(LA[k][...,:3]*bright,(8 if k!='floor' else 6))
 LA['floor'][...,:3]=np.stack([ndi.gaussian_filter(LA['floor'][...,i],(10,5)) for i in range(3)],-1)
-sk=L['sky'][...,:3]; lum=sk.mean(-1); halo=ablur(sk*(lum>0.7)[...,None],22)*1.8
+sk=L['sky'][...,:3]; lum=sk.mean(-1); halo=ablur(sk*(lum>0.7)[...,None],22)*1.2
 L['sky'][...,:3]=np.clip(sk+halo*np.array([0.75,0.85,1.0]),0,1)
 for k in order:
     Image.fromarray((L[k]*255+.5).astype(np.uint8)).save(f'v5/{k}.png',optimize=True)

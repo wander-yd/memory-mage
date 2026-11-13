@@ -104,9 +104,17 @@
    "fog": 0.15
   },
   {
+   "id": "blueShadow",
+   "name": "蓝法师的影子",
+   "file": "assets/layers/terrace/blue_shadow.png",
+   "depth": 0.183,
+   "mage": 1,
+   "shadow": true
+  },
+  {
    "id": "blue",
-   "name": "蓝法师（像素，正面）",
-   "file": "assets/layers/terrace/blue.png",
+   "name": "蓝法师（像素，正面，可换 sheet）",
+   "file": "assets/sprites/terrace/blue_front.png",
    "pixel": true,
    "depth": 0.183,
    "bob": {
@@ -114,7 +122,19 @@
     "mid": 330,
     "ms": 620
    },
-   "mage": 1
+   "mage": 1,
+   "sprite": {
+    "rect": [
+     1212,
+     185,
+     160,
+     220
+    ],
+    "cols": 1,
+    "rows": 1,
+    "frames": 1,
+    "fps": 8
+   }
   },
   {
    "id": "left",
@@ -336,11 +356,24 @@
     544
    ],
    "tint": [
-    0.74,
-    0.62,
-    0.66
+    0.82,
+    0.72,
+    0.74
    ],
-   "fog": 0.06
+   "fog": 0.06,
+   "look": {
+    "sat": 0.72,
+    "rim": 0.38,
+    "dir": [
+     -0.86,
+     -0.5
+    ],
+    "rimColor": [
+     1.0,
+     0.56,
+     0.22
+    ]
+   }
   },
   {
    "foot": [
@@ -366,11 +399,24 @@
     415
    ],
    "tint": [
-    0.62,
-    0.66,
-    0.84
+    0.7,
+    0.74,
+    0.88
    ],
-   "fog": 0.2
+   "fog": 0.2,
+   "look": {
+    "sat": 0.75,
+    "rim": 0.2,
+    "dir": [
+     -0.92,
+     -0.38
+    ],
+    "rimColor": [
+     1.0,
+     0.56,
+     0.22
+    ]
+   }
   }
  ],
  "shield": {

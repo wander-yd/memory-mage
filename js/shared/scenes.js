@@ -22,7 +22,7 @@ export function mountScenePicker(select) {
   });
 }
 // Live effect settings shared by both pages.
-export const FX_DEFAULTS = { lightK: 1, fogK: 1, flickSpeed: 1 };
+export const FX_DEFAULTS = { lightK: 1, fogK: 0, flickSpeed: 1 };
 export const fx = { ...FX_DEFAULTS };
 const FX_KEY = 'studio.fx.v1';
 function readFx() { try { return JSON.parse(localStorage.getItem(FX_KEY) || '{}') || {}; } catch (e) { return {}; } }

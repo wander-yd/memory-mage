@@ -65,23 +65,24 @@ async function boot() {
       if (l.actor) {
         if (!castVis && S.useCustom) {
           const n = custom.frames, f = S.anim ? Math.floor(now / 1000 * custom.fps) % n : 0;
-          calls.push({ tex: custom.tex, depth: actor.depth, tint: scene.mages[0].tint, fog: fogOf(scene.mages[0].fog), sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: f } });
+          calls.push({ tex: custom.tex, depth: actor.depth, tint: scene.mages[0].tint, look: scene.mages[0].look, fog: fogOf(scene.mages[0].fog), sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: f } });
         } else if (!castVis) {
           const f = S.anim ? Math.floor(now / 1000 * idle.fps) % idle.frames : 0;
-          calls.push({ tex: idle.tex, depth: actor.depth, tint: scene.mages[0].tint, fog: fogOf(scene.mages[0].fog), sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
+          calls.push({ tex: idle.tex, depth: actor.depth, tint: scene.mages[0].tint, look: scene.mages[0].look, fog: fogOf(scene.mages[0].fog), sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
         } else {
           const f = S.casting ? Math.min(cast.frames - 1, Math.floor(S.castE / frameMs)) : cast.holdFrame;
           const sprite = { rect: cast.rect, cols: cast.cols, rows: cast.rows, frame: f };
-          calls.push({ tex: cast.tex, depth: actor.depth, sprite, tint: scene.mages[0].tint, fog: fogOf(scene.mages[0].fog) });
+          calls.push({ tex: cast.tex, depth: actor.depth, sprite, tint: scene.mages[0].tint, look: scene.mages[0].look, look: scene.mages[0].look, fog: fogOf(scene.mages[0].fog) });
           if (S.casting && cast.fxTex) calls.push({ tex: cast.fxTex, depth: actor.depth, sprite });
         }
         continue;
       }
       if (l.anim) { calls.push(...torchCalls(l, now, S.anim)); continue; }
       const c = { tex: l.tex, dep: l.depTex, depth: l.depth, margin: l.margin, add: l.add };
+      if (l.sprite) c.sprite = { rect: l.sprite.rect, cols: l.sprite.cols, rows: l.sprite.rows, frame: S.anim ? Math.floor(now / 1000 * (l.sprite.fps || 8)) % l.sprite.frames : 0 };
       if (l.flicker && S.anim) c.alpha = 1 + l.flicker * flickVal(now);
       if (l.firelight) c.alpha = (c.alpha ?? 1) * fx.lightK;
-      if (l.mage != null && scene.mages[l.mage].tint) c.tint = scene.mages[l.mage].tint;
+      if (l.mage != null && scene.mages[l.mage].tint && !l.shadow) { c.tint = scene.mages[l.mage].tint; c.look = scene.mages[l.mage].look; }
       c.fog = fogOf(l.mage != null ? scene.mages[l.mage].fog : l.fog);
       if (l.bob && S.anim && Math.floor(now / l.bob.ms) % 2 === 1) c.bob = l.bob;
       if (l.pulse) { c.alpha = 1 + l.pulse * pulse + 0.9 * S.flash; c.burst = { amount: S.flash, at: P.impactAt }; }

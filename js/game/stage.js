@@ -85,15 +85,17 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     if (fl) { live = Math.max(live, 1 - (now - fl.t0) / 350); lightAt = M[fl.who].floor; mul = 3; }
     const light = { fireTex: tex.fire, shieldTex: tex.shield, baked, live,
       shield: S.shield[1] * (1 + 0.15 * pulse + 1.5 * S.shieldHit[1]), mul, at: lightAt, color: scene.lights.fireColor, floorTop: scene.lights.floorTop };
-    const rs = { depth: actor.depth, shift: mageShift(0), whiten: S.hit[0], alpha: mageAlpha(0), tint: M[0].tint, fog: fogOf(M[0].fog) };
+    const rs = { depth: actor.depth, shift: mageShift(0), whiten: S.hit[0], alpha: mageAlpha(0), tint: M[0].tint, look: M[0].look, fog: fogOf(M[0].fog) };
     // layers are drawn far to near in the order data/scene.json lists them; mages slot in between
     for (const l of scene.layers) {
-      if (l.id === 'shield') continue;                       // drawn right after each mage
+      if (l.id === 'shield' || l.id === 'blueShadow') continue;                       // drawn right after each mage
       if (l.id === 'blue') {
-        calls.push({ tex: L.blue.tex, depth: M[1].depth, bob: beat && !S.ko[1] ? L.blue.bob : null, shift: mageShift(1), whiten: S.hit[1], alpha: mageAlpha(1), tint: M[1].tint, fog: fogOf(M[1].fog) });
+        const bs = L.blue.sprite;
+        if (L.blueShadow) calls.push({ tex: L.blueShadow.tex, depth: M[1].depth, shift: [mageShift(1)[0], 0], alpha: 1 - 0.5 * S.ko[1] });
+        calls.push({ tex: L.blue.tex, depth: M[1].depth, sprite: bs ? { rect: bs.rect, cols: bs.cols, rows: bs.rows, frame: S.anim ? Math.floor(now / 1000 * (bs.fps || 8)) % bs.frames : 0 } : null, bob: beat && !S.ko[1] ? L.blue.bob : null, shift: mageShift(1), whiten: S.hit[1], alpha: mageAlpha(1), tint: M[1].tint, look: M[1].look, fog: fogOf(M[1].fog) });
         shieldCall(1);
       } else if (l.id === 'redShadow') {
-        calls.push({ tex: L.redShadow.tex, depth: M[0].depth, alpha: 1 - 0.5 * S.ko[0] });
+        calls.push({ tex: L.redShadow.tex, depth: M[0].depth, shift: [mageShift(0)[0], 0], alpha: 1 - 0.5 * S.ko[0] });
       } else if (l.actor) {
         if (redCasting) {
           const f = Math.min(cast.frames - 1, Math.floor((now - S.redCastT0) / (1000 / cast.fps)));
