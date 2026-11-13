@@ -1,0 +1,180 @@
+// Scene preview: loads the scene + actor data, builds the draw list each frame.
+import { createRenderer } from './renderer.js';
+import { initHud } from './hud.js';
+import { loadCustomClip, clearCustomClip } from '../shared/store.js';
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+async function boot() {
+  const [scene, actors] = await Promise.all(['data/scene.json', 'data/actors.json'].map((u) => fetch(u).then((r) => r.json())));
+  const stage = $('stage'), canvas = $('gl');
+  [canvas.width, canvas.height] = scene.size;
+  const R = createRenderer(canvas, scene);
+  if (!R) { stage.innerHTML = '<p class="fail">这个浏览器不支持 WebGL，无法显示预览。</p>'; return; }
+  const [W] = scene.size;
+
+  // ---------- load everything ----------
+  const layers = scene.layers.map((l) => ({ ...l, on: true }));
+  const byId = Object.fromEntries(layers.map((l) => [l.id, l]));
+  const actor = actors.redMage;
+  const custom = loadCustomClip();
+  const jobs = [];
+  for (const l of layers) {
+    if (l.file) jobs.push(R.loadTexture(l.file).then((t) => { l.tex = t; }));
+    if (l.depthMap) jobs.push(R.loadTexture(l.depthMap).then((t) => { l.depTex = t; }));
+  }
+  const L = scene.lights, tex = {};
+  jobs.push(R.loadTexture(L.fireBaked).then((t) => { tex.fire = t; }), R.loadTexture(L.shieldBaked).then((t) => { tex.shield = t; }));
+  for (const [name, clip] of Object.entries(actor.clips)) {
+    jobs.push(R.loadTexture(clip.sheet).then((t) => { clip.tex = t; }));
+    if (clip.fx) jobs.push(R.loadTexture(clip.fx).then((t) => { clip.fxTex = t; }));
+    clip.name = name;
+  }
+  if (custom) jobs.push(R.loadTexture(custom.dataUrl, true).then((t) => { custom.tex = t; }).catch(() => { custom.failed = true; }));
+  try { await Promise.all(jobs); } catch (e) {
+    stage.innerHTML = '<p class="fail">图层没有加载出来（' + e.message + '）。请刷新页面再试。</p>'; return;
+  }
+
+  // ---------- state ----------
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const S = { amp: 36, cur: [0, 0], target: [0, 0], sway: !reduce, anim: !reduce, lastInput: 0,
+    fireT: 0, charge: 0, casting: false, released: false, castE: 0, flashT0: 0, flash: 0,
+    useCustom: !!(custom && custom.tex), customScale: custom ? (custom.scale || 7) : 7 };
+  const P = scene.projectile, idle = actor.clips.idle, cast = actor.clips.cast;
+  const frameMs = 1000 / cast.fps;
+
+  function customRect() {
+    const s = S.customScale, [ax, ay] = custom.anchor;
+    return [actor.foot[0] - ax * s, actor.foot[1] - ay * s, custom.frameW * s, custom.frameH * s];
+  }
+
+  // ---------- draw list ----------
+  function draw() {
+    const now = performance.now();
+    S.flash = S.flashT0 ? Math.exp(-(now - S.flashT0) / 170) : 0;
+    if (S.flash < 0.01) { S.flash = 0; S.flashT0 = 0; }
+    const castVis = S.casting || S.fireT > 0.001;
+    const fireVis = S.casting ? S.released : S.fireT > 0.001;
+    const pulse = S.anim ? Math.sin(now * 0.0022) : 0;
+    const calls = [];
+    for (const l of layers) {
+      if (!l.on) continue;
+      if (l.actor) {
+        if (!castVis && S.useCustom) {
+          const n = custom.frames, f = S.anim ? Math.floor(now / 1000 * custom.fps) % n : 0;
+          calls.push({ tex: custom.tex, depth: actor.depth, sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: f } });
+        } else if (!castVis) {
+          const f = S.anim ? Math.floor(now / 1000 * idle.fps) % idle.frames : 0;
+          calls.push({ tex: idle.tex, depth: actor.depth, sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
+        } else {
+          const f = S.casting ? Math.min(cast.frames - 1, Math.floor(S.castE / frameMs)) : cast.holdFrame;
+          const sprite = { rect: cast.rect, cols: cast.cols, rows: cast.rows, frame: f };
+          calls.push({ tex: cast.tex, depth: actor.depth, sprite });
+          if (S.casting && cast.fxTex) calls.push({ tex: cast.fxTex, depth: actor.depth, sprite });
+        }
+        continue;
+      }
+      const c = { tex: l.tex, dep: l.depTex, depth: l.depth };
+      if (l.bob && S.anim && Math.floor(now / l.bob.ms) % 2 === 1) c.bob = l.bob;
+      if (l.pulse) { c.alpha = 1 + l.pulse * pulse + 0.9 * S.flash; c.burst = { amount: S.flash, at: P.impactAt }; }
+      if (l.projectile) {
+        c.depth = lerp(P.depthFrom, P.depthTo, S.fireT);
+        c.shift = [S.fireT * P.travel[0], S.fireT * P.travel[1]];
+        c.alpha = (fireVis ? 1 : 0) * (1 - sstep(0.93, 1, S.fireT)) * (1 + 0.6 * S.charge);
+      }
+      if (l.lit) {
+        const fOn = byId.fire.on && castVis ? 1 : 0, lt = S.flash > 0 ? 1 : S.fireT;
+        const chargeMul = S.casting && !S.released ? 1.4 * S.charge : 1 + 0.5 * S.charge + (S.anim ? 0.06 * Math.sin(now * 0.013) : 0);
+        c.light = { fireTex: tex.fire, shieldTex: tex.shield,
+          baked: fOn * (1 - sstep(0, 0.12, S.fireT)) * chargeMul,
+          live: Math.max(fOn * sstep(0, 0.12, S.fireT) * (1 - sstep(0.93, 1, S.fireT)), S.flash),
+          shield: byId.shield.on ? 1 + 0.15 * pulse + 1.5 * S.flash : 0,
+          mul: 1 + 2.5 * S.flash, at: [lerp(L.fireFrom[0], L.fireTo[0], lt), lerp(L.fireFrom[1], L.fireTo[1], lt)],
+          color: L.fireColor, floorTop: L.floorTop };
+      }
+      calls.push(c);
+    }
+    R.render({ off: [S.cur[0] * S.amp, S.cur[1] * S.amp * 0.4], time: now / 1000, anim: S.anim }, calls);
+  }
+
+  function tick(t) {
+    if (S.sway && t - S.lastInput > 1800) { S.target = [Math.sin(t / 1700) * 0.9, Math.sin(t / 2600) * 0.6]; }
+    const dx = S.target[0] - S.cur[0], dy = S.target[1] - S.cur[1], moved = Math.abs(dx) + Math.abs(dy) > 0.0005;
+    if (moved) { S.cur[0] += dx * 0.08; S.cur[1] += dy * 0.08; }
+    if (moved || S.anim) draw();
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- cast sequence, driven by the clip's beats ----------
+  function castSpell() {
+    if (S.casting) return;
+    S.casting = true; S.released = false;
+    const t0 = performance.now(), B = cast.beats, REL = B.release * frameMs, END = cast.frames * frameMs + 250;
+    let hit = false;
+    (function step(now) {
+      const e = now - t0; S.castE = e;
+      if (e < REL) { S.fireT = 0; S.charge = clamp((e / frameMs - B.chargeFrom) / (B.chargeTo - B.chargeFrom), 0, 1); }
+      else {
+        S.released = true; const k = Math.min(1, (e - REL) / P.flightMs);
+        S.charge = 1 - k; S.fireT = k * k * 0.3 + k * 0.7;
+        if (k >= 1 && !hit) { hit = true; S.flashT0 = now; }
+      }
+      $('fireT').value = Math.round(S.fireT * 100); draw();
+      if (e < END) requestAnimationFrame(step);
+      else { S.fireT = 0; S.charge = 0; S.casting = false; S.released = false; $('fireT').value = 0; draw(); }
+    })(t0);
+  }
+
+  // ---------- controls ----------
+  function point(e) {
+    const r = stage.getBoundingClientRect();
+    S.target = [clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1), clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1)];
+    S.lastInput = performance.now(); $('hint').classList.add('gone');
+  }
+  stage.addEventListener('pointermove', point); stage.addEventListener('pointerdown', point);
+  const press = (id, key) => { const b = $(id); b.setAttribute('aria-pressed', String(S[key]));
+    b.addEventListener('click', () => { S[key] = !S[key]; b.setAttribute('aria-pressed', String(S[key])); S.lastInput = 0; draw(); }); };
+  press('sway', 'sway'); press('animBtn', 'anim');
+  $('center').addEventListener('click', () => { S.sway = false; $('sway').setAttribute('aria-pressed', 'false'); S.target = [0, 0]; });
+  $('amp').addEventListener('input', () => { S.amp = +$('amp').value; $('ampOut').textContent = S.amp + ' px'; draw(); });
+  S.amp = +$('amp').value; $('ampOut').textContent = S.amp + ' px';
+  $('fireT').addEventListener('input', () => { if (!S.casting) { S.fireT = +$('fireT').value / 100; draw(); } });
+  $('cast').addEventListener('click', castSpell);
+
+  // custom sheet sent over from the converter
+  const box = $('customBox');
+  if (custom && custom.tex) {
+    box.hidden = false;
+    $('customName').textContent = `${custom.name}（${custom.frames} 帧，${custom.frameW}×${custom.frameH}，${custom.fps} 帧/秒）`;
+    $('customScale').value = S.customScale; $('customScaleOut').textContent = S.customScale + '×';
+    $('customScale').addEventListener('input', () => { S.customScale = +$('customScale').value; $('customScaleOut').textContent = S.customScale + '×'; draw(); });
+    $('customUse').checked = true;
+    $('customUse').addEventListener('change', () => { S.useCustom = $('customUse').checked; draw(); });
+    $('customClear').addEventListener('click', () => { clearCustomClip(); S.useCustom = false; box.hidden = true; draw(); });
+  }
+
+  // layer table
+  const rows = $('rows');
+  for (const l of layers) {
+    const tr = document.createElement('tr');
+    const depth = l.actor ? actor.depth.toFixed(2) : l.depthMap ? '0.09 – 1.00（深度图）' : l.projectile ? `${P.depthFrom} → ${P.depthTo}` : l.depth.toFixed(2);
+    const w = Math.round((l.actor ? actor.depth : l.depthMap ? 0.5 : l.projectile ? P.depthFrom : l.depth) * 90) + 2;
+    const file = l.actor ? Object.values(actor.clips).map((c) => c.sheet.split('/').pop()).join(' + ') : l.file.split('/').pop();
+    tr.innerHTML = `<td><input type="checkbox" id="on-${l.id}" checked aria-label="显示 ${l.name}"></td><td>${l.name}</td>` +
+      `<td class="file">${file}</td><td class="num"><span class="bar" style="width:${w}px"></span>${depth}</td>`;
+    tr.querySelector('input').addEventListener('change', (e) => { l.on = e.target.checked; draw(); });
+    rows.appendChild(tr);
+  }
+  const hudRow = document.createElement('tr');
+  hudRow.innerHTML = '<td><input type="checkbox" id="on-hud" checked aria-label="显示界面"></td><td>界面（固定，文字可改）</td><td class="file">网页元素 + icons/*.png</td><td class="num">不移动</td>';
+  hudRow.querySelector('input').addEventListener('change', (e) => { $('hud').hidden = !e.target.checked; });
+  rows.appendChild(hudRow);
+
+  initHud();
+  draw(); requestAnimationFrame(tick);
+}
+
+boot().catch((e) => { document.getElementById('stage').innerHTML = '<p class="fail">加载失败：' + e.message + '</p>'; });

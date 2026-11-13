@@ -1,0 +1,11 @@
+{
+  "redMage": {
+    "depth": 0.545,
+    "foot": [456, 643],
+    "clips": {
+      "idle": { "sheet": "assets/sprites/red_mage_idle.png", "rect": [289.9, 248.8, 333.4, 400.6], "cols": 9, "rows": 1, "frames": 9, "fps": 12, "loop": true },
+      "cast": { "sheet": "assets/sprites/red_mage_cast.png", "fx": "assets/sprites/red_mage_cast_fx.png", "rect": [210.2, 77.1, 671.8, 641.9], "cols": 6, "rows": 6, "frames": 32, "fps": 12, "loop": false,
+                "beats": { "chargeFrom": 3, "chargeTo": 10, "release": 18 }, "holdFrame": 20 }
+    }
+  }
+}

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>法师对决工作台</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="icon" href="assets/icons/fireball.png">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/scene.css">
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">法师对决工作台</span>
+  <nav class="tabs" aria-label="工作区"><a href="index.html" aria-current="page">场景预览</a><a href="convert.html">转换与检查</a></nav>
+</header>
+<main>
+  <p class="muted">在画面上移动鼠标或用手指拖动，越近的图层移动越多。界面是真实的文字和按钮。</p>
+
+  <div class="stage" id="stage">
+    <canvas id="gl" aria-label="分层视差预览"></canvas>
+    <div class="hud" id="hud">
+      <div class="plate a"><span class="nm" id="hudNameA">Player A</span><div class="track"><div class="fill" id="hudFillA"></div></div><span class="hp" id="hudHpA">78 / 100</span></div>
+      <div class="round"><span id="hudRound">ROUND 3</span></div>
+      <div class="plate b"><span class="nm" id="hudNameB">Player B</span><div class="track"><div class="fill" id="hudFillB"></div></div><span class="hp" id="hudHpB">64 / 100</span></div>
+      <div class="band"></div>
+      <div class="deck">
+        <div class="rule" style="left:calc(380*var(--u));width:calc(206*var(--u));top:calc(29*var(--u))"></div>
+        <div class="rule" style="left:calc(1057*var(--u));width:calc(206*var(--u));top:calc(29*var(--u))"></div>
+        <h3>Choose your rhythm</h3>
+        <button type="button" class="card" data-spell="FIREBALL" aria-pressed="false" style="left:calc(92*var(--u))"><img src="assets/icons/fireball.png" alt=""><i></i><b>Fireball</b><small>Words &middot; Damage</small></button>
+        <button type="button" class="card" data-spell="ICE SHIELD" aria-pressed="false" style="left:calc(590*var(--u))"><img src="assets/icons/shield.png" alt=""><i></i><b>Ice Shield</b><small>Symbols &middot; Defense</small></button>
+        <button type="button" class="card" data-spell="LIGHTNING" aria-pressed="false" style="left:calc(1088*var(--u))"><img src="assets/icons/lightning.png" alt=""><i></i><b>Lightning</b><small>Digits &middot; Initiative</small></button>
+        <div class="rule" style="left:calc(380*var(--u));width:calc(290*var(--u));top:calc(201*var(--u))"></div>
+        <div class="rule" style="left:calc(982*var(--u));width:calc(290*var(--u));top:calc(201*var(--u))"></div>
+        <div class="budget"><span id="hudBudget">30</span>s memory budget</div>
+      </div>
+    </div>
+    <div class="hint" id="hint">移动鼠标 / 拖动</div>
+  </div>
+
+  <div class="row">
+    <label class="ctl" for="amp">移动幅度<input type="range" id="amp" min="0" max="70" step="1" value="36"><output id="ampOut" for="amp">36 px</output></label>
+    <button type="button" id="sway" aria-pressed="true">自动摆动</button>
+    <button type="button" id="center">回到原图位置</button>
+    <button type="button" id="animBtn" aria-pressed="true">动画</button>
+    <label class="ctl" for="fireT">火球位置<input type="range" id="fireT" min="0" max="100" step="1" value="0"></label>
+    <button type="button" id="cast" class="primary">发射火球</button>
+  </div>
+
+  <section class="panel custom" id="customBox" hidden>
+    <h2>来自转换器的 sheet</h2>
+    <p>正在用它替换红法师的待机动画：<span id="customName" class="num"></span></p>
+    <div class="row">
+      <label class="c"><input type="checkbox" id="customUse" checked>使用这张 sheet</label>
+      <label class="ctl" for="customScale">放大倍数<input type="range" id="customScale" min="1" max="14" step="0.5" value="7"><output id="customScaleOut" for="customScale">7×</output></label>
+      <button type="button" id="customClear">移除，恢复默认</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>界面数据（改了马上生效）</h2>
+    <div class="fields">
+      <label for="nameA">玩家 A 名字<input type="text" id="nameA" value="Player A" maxlength="14"></label>
+      <label for="hpA">玩家 A 血量<input type="range" id="hpA" min="0" max="100" value="78"></label>
+      <label for="nameB">玩家 B 名字<input type="text" id="nameB" value="Player B" maxlength="14"></label>
+      <label for="hpB">玩家 B 血量<input type="range" id="hpB" min="0" max="100" value="64"></label>
+      <label for="roundN">回合<input type="number" id="roundN" min="1" max="99" value="3"></label>
+      <label for="budgetN">记忆时间（秒）<input type="number" id="budgetN" min="1" max="999" value="30"></label>
+    </div>
+    <p class="muted small" id="picked">技能卡可以直接在画面里点选。还没有选技能。</p>
+  </section>
+
+  <section class="panel">
+    <h2>图层（由远到近）</h2>
+    <div class="scroll"><table><thead><tr><th>显示</th><th>图层</th><th>文件</th><th>深度（0 最远，1 最近）</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p class="muted small">每层的位移 = 深度 × 移动幅度。图层、灯光位置和角色动作的帧数、节拍都写在 data/scene.json 和 data/actors.json 里，改数据不用改代码。</p>
+  </section>
+</main>
+<script type="module" src="js/scene/main.js"></script>
+</body>
+</html>

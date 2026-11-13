@@ -1,0 +1,139 @@
+// WebGL layer renderer. Knows nothing about wizards: it draws textured layers with
+// depth-based parallax, optional sprite-sheet sampling, and the floor lighting model.
+
+const VS = `attribute vec2 p; varying vec2 uv;
+void main(){ uv = p*0.5+0.5; uv.y = 1.0-uv.y; gl_Position = vec4(p,0.,1.); }`;
+
+function fragmentSource(scene) {
+  const [W, H] = scene.size;
+  const f = (n) => Number(n).toFixed(1);
+  const flames = scene.flames.map((fl, i) => `
+    { vec2 a = (p0-vec2(${f(fl.at[0])},${f(fl.at[1])}))/vec2(${f(fl.r[0])},${f(fl.r[1])});
+      vec2 b = (p0-vec2(${f(fl.glowAt[0])},${f(fl.glowAt[1])}))/vec2(${f(fl.glowR[0])},${f(fl.glowR[1])});
+      fl += exp(-dot(a,a)); amb += ${Number(fl.glow).toFixed(2)}*exp(-dot(b,b)); }`).join('');
+  return `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec2 uv;
+uniform sampler2D tex, dep, la, lb;
+uniform float depthConst, useDep, zoom, alphaMul, time, anim;
+uniform vec2 off, shift;
+uniform float spr, sprF; uniform vec4 sprRect; uniform vec2 sprGrid;
+uniform float bobPx, bobMid;
+uniform float isStage, wBaked, wLive, wShield, lightMul, floorTop; uniform vec2 lpos; uniform vec3 lcol;
+uniform float burst; uniform vec2 burstAt;
+const vec2 SIZE = vec2(${f(W)}, ${f(H)});
+void main(){
+  vec2 s = (uv-0.5)/zoom+0.5;
+  float d = mix(depthConst, texture2D(dep, s).r, useDep);
+  vec2 q = s + off*d - shift;
+  vec2 p0 = q*SIZE;
+  if(bobPx > 0.0 && p0.y < bobMid){ q.y -= bobPx/SIZE.y; }
+  float fl = 0.0; float amb = 0.0;
+  if(isStage > 0.5 && anim > 0.5){${flames}
+    q.x += fl*sin(time*11.0+p0.y*0.21)*1.8/SIZE.x;
+    q.y += fl*(sin(time*7.3+p0.x*0.3)*1.3-0.6*sin(time*4.1))/SIZE.y;
+  }
+  vec4 c;
+  if(spr > 0.5){
+    vec2 u = (p0-sprRect.xy)/sprRect.zw;
+    c = (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0) ? vec4(0.0)
+      : texture2D(tex, vec2((mod(sprF, sprGrid.x)+u.x)/sprGrid.x, (floor(sprF/sprGrid.x)+u.y)/sprGrid.y));
+  } else { c = texture2D(tex, q); }
+  float fk = sin(time*9.1)*0.6 + sin(time*14.7+1.3)*0.4;
+  c.rgb *= 1.0 + fk*(0.10*fl + 0.045*amb);
+  if(isStage > 0.5){
+    float sc = clamp((lpos.y-285.0)/259.0, 0.25, 1.6);
+    vec2 dd = p0 - lpos; dd.x /= 230.0*sc; dd.y /= (dd.y < 0.0 ? 55.0 : 150.0)*sc;
+    float g = exp(-0.5*dot(dd,dd)) * smoothstep(floorTop, floorTop+30.0, p0.y);
+    c.rgb += texture2D(la, q).rgb*wBaked + texture2D(lb, q).rgb*wShield + c.rgb*lcol*g*wLive*lightMul;
+  }
+  vec2 bd = (p0-burstAt)/(70.0+110.0*(1.0-burst)); float bg = burst*exp(-dot(bd,bd));
+  gl_FragColor = c*alphaMul + vec4(vec3(1.0,0.72,0.30)*bg*1.3 + vec3(1.0,0.95,0.8)*bg*bg, 0.0);
+}`;
+}
+
+const UNIFORMS = ['tex', 'dep', 'la', 'lb', 'depthConst', 'useDep', 'zoom', 'alphaMul', 'time', 'anim', 'off', 'shift',
+  'spr', 'sprF', 'sprRect', 'sprGrid', 'bobPx', 'bobMid', 'isStage', 'wBaked', 'wLive', 'wShield', 'lightMul',
+  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt'];
+
+export function createRenderer(canvas, scene) {
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
+  if (!gl) return null;
+  const [W, H] = scene.size;
+  const compile = (type, src) => {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fragmentSource(scene)));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = {}; UNIFORMS.forEach((n) => { U[n] = gl.getUniformLocation(prog, n); });
+  gl.uniform1i(U.tex, 0); gl.uniform1i(U.dep, 1); gl.uniform1i(U.la, 2); gl.uniform1i(U.lb, 3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+
+  function textureFrom(source, nearest) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    const filter = nearest ? gl.NEAREST : gl.LINEAR;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function loadTexture(url, nearest = false) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(textureFrom(img, nearest));
+      img.onerror = () => reject(new Error(url.length > 80 ? 'image' : url));
+      img.src = url;
+    });
+  }
+  const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
+
+  /** frame = { off:[x,y] px, time, anim } ; calls = array of draw descriptions (see scene/main.js). */
+  function render(frame, calls) {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(U.off, frame.off[0] / W, frame.off[1] / H);
+    gl.uniform1f(U.time, frame.time); gl.uniform1f(U.anim, frame.anim ? 1 : 0);
+    for (const c of calls) {
+      bind(0, c.tex); bind(1, c.dep || c.tex);
+      gl.uniform1f(U.useDep, c.dep ? 1 : 0);
+      gl.uniform1f(U.depthConst, c.depth || 0);
+      gl.uniform1f(U.zoom, c.fixed ? 1 : scene.zoom);
+      gl.uniform1f(U.alphaMul, c.alpha == null ? 1 : c.alpha);
+      gl.uniform2f(U.shift, (c.shift ? c.shift[0] : 0) / W, (c.shift ? c.shift[1] : 0) / H);
+      gl.uniform1f(U.bobPx, c.bob ? c.bob.px : 0); gl.uniform1f(U.bobMid, c.bob ? c.bob.mid : 0);
+      gl.uniform1f(U.spr, c.sprite ? 1 : 0);
+      if (c.sprite) {
+        gl.uniform4f(U.sprRect, ...c.sprite.rect);
+        gl.uniform2f(U.sprGrid, c.sprite.cols, c.sprite.rows);
+        gl.uniform1f(U.sprF, c.sprite.frame);
+      }
+      gl.uniform1f(U.isStage, c.light ? 1 : 0);
+      if (c.light) {
+        bind(2, c.light.fireTex); bind(3, c.light.shieldTex);
+        gl.uniform1f(U.wBaked, c.light.baked); gl.uniform1f(U.wLive, c.light.live);
+        gl.uniform1f(U.wShield, c.light.shield); gl.uniform1f(U.lightMul, c.light.mul);
+        gl.uniform2f(U.lpos, ...c.light.at); gl.uniform3f(U.lcol, ...c.light.color);
+        gl.uniform1f(U.floorTop, c.light.floorTop);
+      }
+      gl.uniform1f(U.burst, c.burst ? c.burst.amount : 0);
+      if (c.burst) gl.uniform2f(U.burstAt, ...c.burst.at);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+  }
+  return { loadTexture, render };
+}

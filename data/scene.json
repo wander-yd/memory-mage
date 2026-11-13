@@ -1,0 +1,27 @@
+{
+  "size": [1672, 941],
+  "zoom": 1.035,
+  "layers": [
+    { "id": "far",       "name": "远景：天空、月亮、山、废墟",   "file": "assets/layers/1_far.png", "depth": 0.02 },
+    { "id": "stage",     "name": "场景：城墙、建筑、火盆、地面", "file": "assets/layers/2_stage.png", "depthMap": "assets/layers/2_stage_depth.png", "lit": true },
+    { "id": "shield",    "name": "冰盾 + 地面蓝光",              "file": "assets/layers/3_shield.png", "depth": 0.183, "pulse": 0.07 },
+    { "id": "blue",      "name": "蓝法师",                       "file": "assets/layers/4_blue_mage.png", "depth": 0.183, "bob": { "px": 3, "mid": 352, "ms": 620 } },
+    { "id": "redShadow", "name": "红法师的影子",                 "file": "assets/layers/5a_red_shadow.png", "depth": 0.503 },
+    { "id": "red",       "name": "红法师（待机 / 施法动画）",    "actor": "redMage" },
+    { "id": "fire",      "name": "火球 + 地面暖光",              "file": "assets/layers/6_fireball.png", "projectile": true },
+    { "id": "rocks",     "name": "前景石头",                     "file": "assets/layers/7_rocks.png", "depth": 0.72 }
+  ],
+  "lights": {
+    "fireBaked": "assets/layers/2a_light_fireball_add.png",
+    "shieldBaked": "assets/layers/2b_light_shield_add.png",
+    "fireFrom": [651, 544],
+    "fireTo": [1180, 415],
+    "fireColor": [1.9, 0.95, 0.0],
+    "floorTop": 338
+  },
+  "projectile": { "travel": [435, -45], "depthFrom": 0.46, "depthTo": 0.2, "flightMs": 380, "impactAt": [1170, 335] },
+  "flames": [
+    { "at": [150, 262], "r": [36, 50], "glowAt": [150, 330], "glowR": [300, 240], "glow": 1.0 },
+    { "at": [760, 243], "r": [22, 30], "glowAt": [760, 300], "glowR": [170, 120], "glow": 0.7 }
+  ]
+}
