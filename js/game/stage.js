@@ -77,39 +77,41 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     const mageAlpha = (who) => 1 - 0.55 * S.ko[who];
     const mageShift = (who) => [S.hit[who] * (who === 0 ? -10 : 8), 10 * S.ko[who]];
 
-    calls.push({ tex: L.far.tex, depth: L.far.depth });
-    // stage + floor lighting
     let baked = 0, live = 0, lightAt = M[0].floor, mul = 1;
     if (redCasting && !S.ball) baked = 0.25 + 1.2 * S.charge[0];
     if (pose) { live = 1; lightAt = pose.floor; }
     if (S.charge[1] > 0 && !S.ball) { live = S.charge[1] * 0.8; lightAt = M[1].floor; }
     const fl = S.flashes.find((f) => now - f.t0 < 350);
     if (fl) { live = Math.max(live, 1 - (now - fl.t0) / 350); lightAt = M[fl.who].floor; mul = 3; }
-    calls.push({ tex: L.stage.tex, dep: L.stage.depTex, light: { fireTex: tex.fire, shieldTex: tex.shield, baked, live,
-      shield: S.shield[1] * (1 + 0.15 * pulse + 1.5 * S.shieldHit[1]), mul, at: lightAt, color: scene.lights.fireColor, floorTop: scene.lights.floorTop } });
-    // blue mage (far)
-    calls.push({ tex: L.blue.tex, depth: M[1].depth, bob: beat && !S.ko[1] ? L.blue.bob : null,
-      shift: mageShift(1), whiten: S.hit[1], alpha: mageAlpha(1) });
-    shieldCall(1);
-    // red mage (near)
-    calls.push({ tex: L.redShadow.tex, depth: M[0].depth, alpha: 1 - 0.5 * S.ko[0] });
+    const light = { fireTex: tex.fire, shieldTex: tex.shield, baked, live,
+      shield: S.shield[1] * (1 + 0.15 * pulse + 1.5 * S.shieldHit[1]), mul, at: lightAt, color: scene.lights.fireColor, floorTop: scene.lights.floorTop };
     const rs = { depth: actor.depth, shift: mageShift(0), whiten: S.hit[0], alpha: mageAlpha(0) };
-    if (redCasting) {
-      const f = Math.min(cast.frames - 1, Math.floor((now - S.redCastT0) / (1000 / cast.fps)));
-      const sprite = { rect: cast.rect, cols: cast.cols, rows: cast.rows, frame: f };
-      calls.push({ ...rs, tex: cast.tex, sprite });
-      if (cast.fxTex) calls.push({ ...rs, tex: cast.fxTex, sprite, whiten: 0 });
-    } else {
-      const f = S.anim && !S.ko[0] ? Math.floor(now / 1000 * idle.fps) % idle.frames : 0;
-      calls.push({ ...rs, tex: idle.tex, sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
+    // layers are drawn far to near in the order data/scene.json lists them; mages slot in between
+    for (const l of scene.layers) {
+      if (l.id === 'shield') continue;                       // drawn right after each mage
+      if (l.id === 'blue') {
+        calls.push({ tex: L.blue.tex, depth: M[1].depth, bob: beat && !S.ko[1] ? L.blue.bob : null, shift: mageShift(1), whiten: S.hit[1], alpha: mageAlpha(1) });
+        shieldCall(1);
+      } else if (l.id === 'redShadow') {
+        calls.push({ tex: L.redShadow.tex, depth: M[0].depth, alpha: 1 - 0.5 * S.ko[0] });
+      } else if (l.actor) {
+        if (redCasting) {
+          const f = Math.min(cast.frames - 1, Math.floor((now - S.redCastT0) / (1000 / cast.fps)));
+          const sprite = { rect: cast.rect, cols: cast.cols, rows: cast.rows, frame: f };
+          calls.push({ ...rs, tex: cast.tex, sprite });
+          if (cast.fxTex) calls.push({ ...rs, tex: cast.fxTex, sprite, whiten: 0 });
+        } else {
+          const f = S.anim && !S.ko[0] ? Math.floor(now / 1000 * idle.fps) % idle.frames : 0;
+          calls.push({ ...rs, tex: idle.tex, sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
+        }
+        shieldCall(0);
+      } else if (l.projectile) {
+        if (pose) calls.push({ tex: L.fire.tex, depth: pose.depth, pivot: P, scale: pose.scale, flip: S.ball.who === 1,
+          shift: [pose.center[0] - P[0], pose.center[1] - P[1]], alpha: S.ball.k > 0.95 ? (1 - S.ball.k) * 20 : 1 });
+      } else {
+        calls.push({ tex: l.tex, dep: l.depTex, depth: l.depth, light: l.lit ? light : null });
+      }
     }
-    shieldCall(0);
-    // fireball
-    if (pose) {
-      calls.push({ tex: L.fire.tex, depth: pose.depth, pivot: P, scale: pose.scale, flip: S.ball.who === 1,
-        shift: [pose.center[0] - P[0], pose.center[1] - P[1]], alpha: S.ball.k > 0.95 ? (1 - S.ball.k) * 20 : 1 });
-    }
-    calls.push({ tex: L.rocks.tex, depth: L.rocks.depth });
     R.render({ off: offPx(), time: now / 1000, anim: S.anim }, calls);
     drawOverlay(now);
   }

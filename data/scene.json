@@ -6,15 +6,34 @@
  "zoom": 1.035,
  "layers": [
   {
-   "id": "far",
-   "name": "远景：天空、月亮、山、废墟",
-   "file": "assets/layers/1_far.png",
-   "depth": 0.02
+   "id": "underpaint",
+   "name": "底图（防止露缝）",
+   "file": "assets/layers/v2/underpaint.jpg",
+   "depth": 0.03
   },
   {
-   "id": "stage",
-   "name": "场景：城墙、建筑、火盆、地面",
-   "file": "assets/layers/2_stage.png",
+   "id": "sky",
+   "name": "天空、月亮",
+   "file": "assets/layers/v2/sky.png",
+   "depth": 0.0
+  },
+  {
+   "id": "far",
+   "name": "远山、废墟",
+   "file": "assets/layers/v2/far.png",
+   "depth": 0.03
+  },
+  {
+   "id": "wall",
+   "name": "后墙、后柱、中间火盆",
+   "file": "assets/layers/v2/wall.png",
+   "depth": 0.09,
+   "lit": true
+  },
+  {
+   "id": "floor",
+   "name": "地面",
+   "file": "assets/layers/v2/floor.png",
    "depthMap": "assets/layers/2_stage_depth.png",
    "lit": true
   },
@@ -39,6 +58,19 @@
    "mage": 1
   },
   {
+   "id": "left",
+   "name": "左侧拱门、左火盆",
+   "file": "assets/layers/v2/left.png",
+   "depth": 0.29,
+   "lit": true
+  },
+  {
+   "id": "pillar",
+   "name": "右侧柱子",
+   "file": "assets/layers/v2/pillar.png",
+   "depth": 0.37
+  },
+  {
    "id": "redShadow",
    "name": "红法师的影子",
    "file": "assets/layers/5a_red_shadow.png",
@@ -60,8 +92,8 @@
   {
    "id": "rocks",
    "name": "前景石头",
-   "file": "assets/layers/7_rocks.png",
-   "depth": 0.72
+   "file": "assets/layers/v2/rocks.png",
+   "depth": 0.75
   }
  ],
  "lights": {
