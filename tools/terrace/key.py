@@ -26,7 +26,22 @@ def horizon_key(a):
     line=np.polyval(p,x); yy=np.arange(H)[:,None]; al=np.clip(yy+1-line[None,:],0,1)
     s=sky/255; a3=al[...,None]; out=np.where((a3>0.05)&(a3<1),(a[...,:3]-s*(1-a3))/np.maximum(a3,0.05),a[...,:3])
     print('  horizon', p); return np.dstack([np.clip(out,0,1),al])
-def save(n,a): Image.fromarray((a*255+.5).astype(np.uint8)).save(f'keyed/{n}.png')
+def clean_edge(a):
+    solid=a[...,3]>0.5
+    inner=ndi.binary_erosion(solid,iterations=3)
+    if not inner.any(): return a
+    keep=ndi.binary_erosion(solid,iterations=1)                       # drop the outermost ring
+    dist=ndi.distance_transform_edt(~keep)
+    al=np.clip(1-dist,0,1)*solid                                      # 1px soft edge just outside the kept area
+    _,(iy,ix)=ndi.distance_transform_edt(~inner,return_indices=True)
+    rgb=a[...,:3].copy(); edge=~inner
+    rgb[edge]=a[iy[edge],ix[edge],:3]                                 # edge pixels borrow colour from 3px inside
+    near=ndi.distance_transform_edt(~inner)<=3
+    out=a.copy(); out[...,:3]=np.where(near[...,None]&edge[...,None],rgb,a[...,:3]); out[...,3]=np.maximum(keep,al)*solid
+    return out
+def save(n,a):
+    if not n.startswith(('sky','floor')): a=clean_edge(a)
+    Image.fromarray((a*255+.5).astype(np.uint8)).save(f'keyed/{n}.png')
 save('sky',load('sky'))
 for v in 'dl':
     print('floor',v); save(f'floor_{v}',horizon_key(load(f'floor_{v}')))

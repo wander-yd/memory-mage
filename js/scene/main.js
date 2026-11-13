@@ -2,7 +2,7 @@
 import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
-import { loadSceneData, mountScenePicker, loadLayer, torchCalls, saveFps, clearFps } from '../shared/scenes.js';
+import { loadSceneData, mountScenePicker, loadLayer, torchCalls, saveFps, clearFps, fx, saveLight } from '../shared/scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -65,14 +65,14 @@ async function boot() {
       if (l.actor) {
         if (!castVis && S.useCustom) {
           const n = custom.frames, f = S.anim ? Math.floor(now / 1000 * custom.fps) % n : 0;
-          calls.push({ tex: custom.tex, depth: actor.depth, sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: f } });
+          calls.push({ tex: custom.tex, depth: actor.depth, tint: scene.mages[0].tint, sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: f } });
         } else if (!castVis) {
           const f = S.anim ? Math.floor(now / 1000 * idle.fps) % idle.frames : 0;
-          calls.push({ tex: idle.tex, depth: actor.depth, sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
+          calls.push({ tex: idle.tex, depth: actor.depth, tint: scene.mages[0].tint, sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
         } else {
           const f = S.casting ? Math.min(cast.frames - 1, Math.floor(S.castE / frameMs)) : cast.holdFrame;
           const sprite = { rect: cast.rect, cols: cast.cols, rows: cast.rows, frame: f };
-          calls.push({ tex: cast.tex, depth: actor.depth, sprite });
+          calls.push({ tex: cast.tex, depth: actor.depth, sprite, tint: scene.mages[0].tint });
           if (S.casting && cast.fxTex) calls.push({ tex: cast.fxTex, depth: actor.depth, sprite });
         }
         continue;
@@ -80,6 +80,8 @@ async function boot() {
       if (l.anim) { calls.push(...torchCalls(l, now, S.anim)); continue; }
       const c = { tex: l.tex, dep: l.depTex, depth: l.depth, margin: l.margin, add: l.add };
       if (l.flicker && S.anim) c.alpha = 1 + l.flicker * (0.6 * Math.sin(now * 0.011) + 0.4 * Math.sin(now * 0.023 + 1.7));
+      if (l.firelight) c.alpha = (c.alpha ?? 1) * fx.lightK;
+      if (l.mage != null && scene.mages[l.mage].tint) c.tint = scene.mages[l.mage].tint;
       if (l.bob && S.anim && Math.floor(now / l.bob.ms) % 2 === 1) c.bob = l.bob;
       if (l.pulse) { c.alpha = 1 + l.pulse * pulse + 0.9 * S.flash; c.burst = { amount: S.flash, at: P.impactAt }; }
       if (l.projectile) {
@@ -192,7 +194,12 @@ async function boot() {
       $('fpsRows').appendChild(lab);
       return { set, reset: () => { set(l.anim.defaultFps); } };
     });
-    $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(); draw(); });
+    $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(); saveLight(1); lk.value = 1; lkOut.textContent = '1.00×'; draw(); });
+    const lab = document.createElement('label'); lab.className = 'ctl';
+    lab.innerHTML = `火光强度<input type="range" min="0" max="2" step="0.05" value="${fx.lightK}" aria-label="火光强度"><output class="num">${fx.lightK.toFixed(2)}×</output>`;
+    const lk = lab.querySelector('input'), lkOut = lab.querySelector('output');
+    lk.addEventListener('input', () => { saveLight(+lk.value); lkOut.textContent = (+lk.value).toFixed(2) + '×'; draw(); });
+    $('fpsRows').appendChild(lab);
   }
 
   wireHud(mountHud($('hud')));

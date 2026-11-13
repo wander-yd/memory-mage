@@ -1,7 +1,7 @@
 // Battle stage: draws the arena and plays back the event list produced by rules.resolveRound.
 // Either mage can cast a fireball, raise a shield, take a hit or fall. Mage 0 is the red mage, mage 1 the blue one.
 import { createRenderer } from '../scene/renderer.js';
-import { loadSceneData, loadLayer, torchCalls } from '../shared/scenes.js';
+import { loadSceneData, loadLayer, torchCalls, fx } from '../shared/scenes.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -85,12 +85,12 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     if (fl) { live = Math.max(live, 1 - (now - fl.t0) / 350); lightAt = M[fl.who].floor; mul = 3; }
     const light = { fireTex: tex.fire, shieldTex: tex.shield, baked, live,
       shield: S.shield[1] * (1 + 0.15 * pulse + 1.5 * S.shieldHit[1]), mul, at: lightAt, color: scene.lights.fireColor, floorTop: scene.lights.floorTop };
-    const rs = { depth: actor.depth, shift: mageShift(0), whiten: S.hit[0], alpha: mageAlpha(0) };
+    const rs = { depth: actor.depth, shift: mageShift(0), whiten: S.hit[0], alpha: mageAlpha(0), tint: M[0].tint };
     // layers are drawn far to near in the order data/scene.json lists them; mages slot in between
     for (const l of scene.layers) {
       if (l.id === 'shield') continue;                       // drawn right after each mage
       if (l.id === 'blue') {
-        calls.push({ tex: L.blue.tex, depth: M[1].depth, bob: beat && !S.ko[1] ? L.blue.bob : null, shift: mageShift(1), whiten: S.hit[1], alpha: mageAlpha(1) });
+        calls.push({ tex: L.blue.tex, depth: M[1].depth, bob: beat && !S.ko[1] ? L.blue.bob : null, shift: mageShift(1), whiten: S.hit[1], alpha: mageAlpha(1), tint: M[1].tint });
         shieldCall(1);
       } else if (l.id === 'redShadow') {
         calls.push({ tex: L.redShadow.tex, depth: M[0].depth, alpha: 1 - 0.5 * S.ko[0] });
@@ -112,7 +112,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
         calls.push(...torchCalls(l, now, S.anim));
       } else {
         calls.push({ tex: l.tex, dep: l.depTex, depth: l.depth, margin: l.margin, add: l.add, light: l.lit ? light : null,
-          alpha: l.flicker && S.anim ? 1 + l.flicker * (0.6 * Math.sin(now * 0.011) + 0.4 * Math.sin(now * 0.023 + 1.7)) : 1 });
+          alpha: (l.flicker && S.anim ? 1 + l.flicker * (0.6 * Math.sin(now * 0.011) + 0.4 * Math.sin(now * 0.023 + 1.7)) : 1) * (l.firelight ? fx.lightK : 1) });
       }
     }
     R.render({ off: offPx(), time: now / 1000, anim: S.anim }, calls);

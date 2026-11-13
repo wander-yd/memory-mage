@@ -26,7 +26,7 @@ uniform float bobPx, bobMid;
 uniform float isStage, wBaked, wLive, wShield, lightMul, floorTop; uniform vec2 lpos; uniform vec3 lcol;
 uniform float burst; uniform vec2 burstAt;
 uniform vec2 shiftPx, pivot; uniform float scl, flip, whiten;
-uniform float marg, addMode;
+uniform float marg, addMode; uniform vec3 tint;
 const vec2 SIZE = vec2(${f(W)}, ${f(H)});
 void main(){
   vec2 s = (uv-0.5)/zoom+0.5;
@@ -48,6 +48,7 @@ void main(){
     c = (u.x < 0.0 || u.x > 1.0 || u.y < 0.0 || u.y > 1.0) ? vec4(0.0)
       : texture2D(tex, vec2((mod(mod(sprF, sprGrid.x*sprGrid.y), sprGrid.x)+u.x)/sprGrid.x, (floor(mod(sprF, sprGrid.x*sprGrid.y)/sprGrid.x)+u.y)/sprGrid.y));
   } else { c = (q.x < 0.0 || q.x > 1.0 || q.y < 0.0 || q.y > 1.0) ? vec4(0.0) : texture2D(tex, q); }
+  c.rgb *= tint;                               // scene colour cast on mages (premultiplied, so alpha stays)
   c.rgb = mix(c.rgb, vec3(c.a), whiten);
   float fk = sin(time*9.1)*0.6 + sin(time*14.7+1.3)*0.4;
   c.rgb *= 1.0 + fk*(0.10*fl + 0.045*amb);
@@ -65,7 +66,7 @@ void main(){
 
 const UNIFORMS = ['tex', 'dep', 'la', 'lb', 'depthConst', 'useDep', 'zoom', 'alphaMul', 'time', 'anim', 'off',
   'spr', 'sprF', 'sprRect', 'sprGrid', 'bobPx', 'bobMid', 'isStage', 'wBaked', 'wLive', 'wShield', 'lightMul',
-  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt', 'shiftPx', 'pivot', 'scl', 'flip', 'whiten', 'marg', 'addMode'];
+  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt', 'shiftPx', 'pivot', 'scl', 'flip', 'whiten', 'marg', 'addMode', 'tint'];
 
 export function createRenderer(canvas, scene) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
@@ -123,7 +124,7 @@ export function createRenderer(canvas, scene) {
       gl.uniform1f(U.alphaMul, c.alpha == null ? 1 : c.alpha);
       gl.uniform2f(U.shiftPx, c.shift ? c.shift[0] : 0, c.shift ? c.shift[1] : 0);
       gl.uniform2f(U.pivot, c.pivot ? c.pivot[0] : 0, c.pivot ? c.pivot[1] : 0);
-      gl.uniform1f(U.marg, c.sprite ? 0 : (c.margin || 0)); gl.uniform1f(U.addMode, c.add ? 1 : 0);
+      gl.uniform1f(U.marg, c.sprite ? 0 : (c.margin || 0)); gl.uniform1f(U.addMode, c.add ? 1 : 0); gl.uniform3f(U.tint, ...(c.tint || [1, 1, 1]));
       gl.uniform1f(U.scl, c.scale || 1); gl.uniform1f(U.flip, c.flip ? 1 : 0); gl.uniform1f(U.whiten, c.whiten || 0);
       gl.uniform1f(U.bobPx, c.bob ? c.bob.px : 0); gl.uniform1f(U.bobMid, c.bob ? c.bob.mid : 0);
       gl.uniform1f(U.spr, c.sprite ? 1 : 0);

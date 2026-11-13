@@ -27,7 +27,8 @@
    "add": true,
    "flicker": 0.22,
    "margin": 80,
-   "depth": 0.09
+   "depth": 0.09,
+   "firelight": true
   },
   {
    "id": "torchR",
@@ -74,7 +75,8 @@
    "add": true,
    "flicker": 0.22,
    "margin": 80,
-   "depthMap": "assets/layers/2_stage_depth.png"
+   "depthMap": "assets/layers/2_stage_depth.png",
+   "firelight": true
   },
   {
    "id": "shield",
@@ -112,7 +114,8 @@
    "add": true,
    "flicker": 0.22,
    "margin": 80,
-   "depth": 0.29
+   "depth": 0.29,
+   "firelight": true
   },
   {
    "id": "torchL",
@@ -158,7 +161,8 @@
    "add": true,
    "flicker": 0.22,
    "margin": 80,
-   "depth": 0.37
+   "depth": 0.37,
+   "firelight": true
   },
   {
    "id": "redShadow",
@@ -193,7 +197,8 @@
    "add": true,
    "flicker": 0.22,
    "margin": 80,
-   "depth": 0.75
+   "depth": 0.75,
+   "firelight": true
   }
  ],
  "lights": {
@@ -294,6 +299,11 @@
    "floor": [
     651,
     544
+   ],
+   "tint": [
+    0.74,
+    0.62,
+    0.66
    ]
   },
   {
@@ -318,6 +328,11 @@
    "floor": [
     1180,
     415
+   ],
+   "tint": [
+    0.62,
+    0.66,
+    0.84
    ]
   }
  ],

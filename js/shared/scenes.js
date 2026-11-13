@@ -21,6 +21,14 @@ export function mountScenePicker(select) {
     location.hash = select.value; location.reload();
   });
 }
+// Live effect settings shared by both pages.
+export const fx = { lightK: 1 };
+const LIGHT_KEY = 'studio.lightK.v1';
+function readLight() { try { return JSON.parse(localStorage.getItem(LIGHT_KEY) || '{}') || {}; } catch (e) { return {}; } }
+export function saveLight(k) {
+  fx.lightK = k; const all = readLight(); all[currentSceneId()] = k;
+  try { localStorage.setItem(LIGHT_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
+}
 // Per-browser speed overrides for animated layers: { sceneId: { layerId: fps } }.
 const FPS_KEY = 'studio.animFps.v1';
 function readFps() { try { return JSON.parse(localStorage.getItem(FPS_KEY) || '{}') || {}; } catch (e) { return {}; } }
@@ -35,6 +43,7 @@ export function clearFps() {
 /** Load the chosen scene plus its actors; layers may also carry an animated sheet and a glow sprite. */
 export async function loadSceneData() {
   const [scene, actors] = await Promise.all([sceneFile(), 'data/actors.json'].map((u) => fetch(u).then((r) => r.json())));
+  const lk = readLight()[currentSceneId()]; fx.lightK = lk >= 0 ? lk : 1;
   const over = readFps()[currentSceneId()] || {};
   for (const l of scene.layers) if (l.anim) { l.anim.defaultFps = l.anim.fps; if (over[l.id] > 0) l.anim.fps = over[l.id]; }
   return { scene, actors, actor: actors[scene.actor || 'redMage'] };
@@ -44,7 +53,7 @@ export function torchCalls(l, now, anim) {
   const a = l.anim, f = anim ? Math.floor(now / 1000 * a.fps) % a.frames : 0;
   const flick = anim ? 1 + 0.12 * Math.sin(now * 0.011 + a.rect[0]) + 0.08 * Math.sin(now * 0.023 + 1.7) : 1;
   const out = [];
-  if (l.glow && l.glowTex) out.push({ tex: l.glowTex, depth: l.depth, add: true, alpha: l.glow.alpha * flick, sprite: { rect: l.glow.rect, cols: 1, rows: 1, frame: 0 } });
+  if (l.glow && l.glowTex) out.push({ tex: l.glowTex, depth: l.depth, add: true, alpha: l.glow.alpha * flick * fx.lightK, sprite: { rect: l.glow.rect, cols: 1, rows: 1, frame: 0 } });
   out.push({ tex: l.tex, depth: l.depth, add: a.add !== false, sprite: { rect: a.rect, cols: a.cols, rows: a.rows, frame: f } });
   return out;
 }
