@@ -35,20 +35,20 @@
   },
   {
    "id": "torchR",
-   "name": "矮墙火盆火焰（4 帧，柔化）",
+   "name": "矮墙火盆火焰（单张，柔化）",
    "depth": 0.09,
    "anim": {
-    "sheet": "assets/layers/terrace/fire_sheet_soft.png",
+    "sheet": "assets/layers/terrace/fire_single_soft.png",
     "rect": [
      731,
      206,
      64,
      64
     ],
-    "cols": 4,
+    "cols": 1,
     "rows": 1,
-    "frames": 4,
-    "fps": 8,
+    "frames": 1,
+    "fps": 1,
     "add": false
    },
    "glow": {
@@ -158,20 +158,20 @@
   },
   {
    "id": "torchL",
-   "name": "拱门火盆火焰（4 帧，柔化）",
+   "name": "拱门火盆火焰（单张，柔化）",
    "depth": 0.29,
    "anim": {
-    "sheet": "assets/layers/terrace/fire_sheet_soft.png",
+    "sheet": "assets/layers/terrace/fire_single_soft.png",
     "rect": [
      39,
      143,
      128,
      128
     ],
-    "cols": 4,
+    "cols": 1,
     "rows": 1,
-    "frames": 4,
-    "fps": 8,
+    "frames": 1,
+    "fps": 1,
     "add": false
    },
    "glow": {
@@ -440,5 +440,8 @@
    0.11,
    0.2
   ]
+ },
+ "fx": {
+  "flickSpeed": 0.5
  }
 }

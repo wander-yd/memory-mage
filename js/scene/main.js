@@ -2,7 +2,8 @@
 import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
-import { loadSceneData, mountScenePicker, loadLayer, torchCalls, saveFps, clearFps, fx, saveFx, clearFx, flickVal, fogOf, FX_DEFAULTS } from '../shared/scenes.js';
+import { mountFullscreen } from '../shared/fullscreen.js';
+import { loadSceneData, mountScenePicker, loadLayer, torchCalls, saveFps, clearFps, fx, saveFx, clearFx, flickVal, fogOf, sceneFx } from '../shared/scenes.js';
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -11,6 +12,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 async function boot() {
   mountScenePicker($('scenePick'));
+  mountFullscreen($('fsbox'), $('fsBtn'));
   const { scene, actor } = await loadSceneData();
   const stage = $('stage'), canvas = $('gl');
   [canvas.width, canvas.height] = scene.size;
@@ -183,7 +185,7 @@ async function boot() {
   const animLayers = layers.filter((l) => l.anim);
   if (animLayers.length) {
     $('animBox').hidden = false;
-    const inputs = animLayers.map((l) => {
+    const inputs = animLayers.filter((l) => l.anim.frames > 1).map((l) => {   // a single still sprite has no speed to set
       const lab = document.createElement('label'); lab.className = 'ctl';
       lab.innerHTML = `${l.name}<input type="range" min="1" max="24" step="1" value="${l.anim.fps}" aria-label="${l.name} 帧率"><output class="num">${l.anim.fps} 帧/秒</output>`;
       const input = lab.querySelector('input'), out = lab.querySelector('output');
@@ -202,8 +204,9 @@ async function boot() {
       const input = lab.querySelector('input'), out = lab.querySelector('output');
       input.addEventListener('input', () => { saveFx(key, +input.value); out.textContent = (+input.value).toFixed(2) + '×'; draw(); });
       $('fpsRows').appendChild(lab);
-      return () => { input.value = FX_DEFAULTS[key]; out.textContent = FX_DEFAULTS[key].toFixed(2) + '×'; };
+      return () => { input.value = sceneFx[key]; out.textContent = sceneFx[key].toFixed(2) + '×'; };
     });
+    if (!inputs.length) $('fpsLink').closest('label').hidden = true;
     $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(); clearFx(); fxSliders.forEach((r) => r()); draw(); });
   }
 

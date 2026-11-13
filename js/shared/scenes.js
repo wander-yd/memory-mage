@@ -24,6 +24,7 @@ export function mountScenePicker(select) {
 // Live effect settings shared by both pages.
 export const FX_DEFAULTS = { lightK: 1, fogK: 0, flickSpeed: 1 };
 export const fx = { ...FX_DEFAULTS };
+export const sceneFx = { ...FX_DEFAULTS };        // this scene's defaults (FX_DEFAULTS + scene.fx)
 const FX_KEY = 'studio.fx.v1';
 function readFx() { try { return JSON.parse(localStorage.getItem(FX_KEY) || '{}') || {}; } catch (e) { return {}; } }
 export function saveFx(name, v) {
@@ -31,7 +32,7 @@ export function saveFx(name, v) {
   try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
 }
 export function clearFx() {
-  Object.assign(fx, FX_DEFAULTS); const all = readFx(); delete all[currentSceneId()];
+  Object.assign(fx, sceneFx); const all = readFx(); delete all[currentSceneId()];
   try { localStorage.setItem(FX_KEY, JSON.stringify(all)); } catch (e) { /* no storage */ }
 }
 /** Slow, uneven firelight swell, about once a second; returns -1..1. */
@@ -55,7 +56,8 @@ export function clearFps() {
 /** Load the chosen scene plus its actors; layers may also carry an animated sheet and a glow sprite. */
 export async function loadSceneData() {
   const [scene, actors] = await Promise.all([sceneFile(), 'data/actors.json'].map((u) => fetch(u).then((r) => r.json())));
-  Object.assign(fx, FX_DEFAULTS, readFx()[currentSceneId()] || {});
+  Object.assign(sceneFx, FX_DEFAULTS, scene.fx || {});
+  Object.assign(fx, sceneFx, readFx()[currentSceneId()] || {});
   const over = readFps()[currentSceneId()] || {};
   for (const l of scene.layers) if (l.anim) { l.anim.defaultFps = l.anim.fps; if (over[l.id] > 0) l.anim.fps = over[l.id]; }
   return { scene, actors, actor: actors[scene.actor || 'redMage'] };

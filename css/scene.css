@@ -38,3 +38,12 @@
 .ctl{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
 .ctl input[type=range]{width:min(200px,45vw)}
 .custom{border-color:var(--accent)}
+/* full screen: the stage keeps its 16:9 shape, black around it */
+.fsbtn{position:absolute;right:10px;bottom:10px;z-index:6;background:#0b0b0fcc;border-color:#ffffff33;font-size:12px;padding:5px 10px}
+.fsbox{position:relative;display:flex;flex-direction:column;gap:12px}
+.fsbox:fullscreen,.fsbox.pseudo-fs{background:#000;align-items:center;justify-content:center;gap:0}
+.fsbox:-webkit-full-screen{background:#000;align-items:center;justify-content:center;gap:0}
+.fsbox.pseudo-fs{position:fixed;inset:0;z-index:1000;height:100dvh}
+.fsbox:fullscreen .stage,.fsbox.pseudo-fs .stage{width:min(100vw,calc(100dvh * 1672 / 941));max-width:none;border:0;border-radius:0}
+.fsbox:-webkit-full-screen .stage{width:min(100vw,calc(100vh * 1672 / 941));max-width:none;border:0;border-radius:0}
+body.no-scroll{overflow:hidden}

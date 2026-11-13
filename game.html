@@ -16,12 +16,15 @@
   <nav class="tabs" aria-label="工作区"><a href="game.html" aria-current="page">对战</a><a href="index.html">场景预览</a><a href="workshop.html">像素工坊</a></nav>
 </header>
 <main class="duel">
+  <div class="fsbox" id="fsbox">
   <div class="stage" id="stage">
     <canvas id="gl" aria-hidden="true"></canvas>
     <canvas id="fx" class="fx" aria-hidden="true"></canvas>
     <div class="hud" id="hud"></div>
+    <button type="button" class="fsbtn" id="fsBtn" title="全屏（F）">全屏</button>
   </div>
   <section class="panel duel-panel" id="view" aria-live="polite"></section>
+  </div>
   <div class="row small muted">
     <span>同一设备 · 两位玩家轮流 · 8 回合</span>
     <button type="button" id="restart">重新开始</button>

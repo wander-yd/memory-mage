@@ -2,7 +2,9 @@
 import { BUDGET, RECALL_SECONDS, SPELLS, makeTasks, validAllocation, scoreTask, resolveRound, isOver, winner, ROUNDS, MAX_HP } from './rules.js';
 import { createBattleStage } from './stage.js';
 import { mountScenePicker } from '../shared/scenes.js';
+import { mountFullscreen } from '../shared/fullscreen.js';
 mountScenePicker(document.getElementById('scenePick'));
+mountFullscreen(document.getElementById('fsbox'), document.getElementById('fsBtn'));
 import { mountHud } from '../scene/hud.js';
 
 const $ = (id) => document.getElementById(id);

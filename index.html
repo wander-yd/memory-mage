@@ -17,10 +17,13 @@
 <main>
   <p class="muted">在画面上移动鼠标或用手指拖动，越近的图层移动越多。界面是真实的文字和按钮。</p>
 
+  <div class="fsbox" id="fsbox">
   <div class="stage" id="stage">
     <canvas id="gl" aria-label="分层视差预览"></canvas>
     <div class="hud" id="hud"></div>
     <div class="hint" id="hint">移动鼠标 / 拖动</div>
+    <button type="button" class="fsbtn" id="fsBtn" title="全屏（F）">全屏</button>
+  </div>
   </div>
 
   <div class="row">
@@ -34,7 +37,7 @@
   </div>
 
   <section class="panel" id="animBox" hidden aria-labelledby="h-anim">
-    <div class="row"><h2 id="h-anim">动画速度</h2><span class="muted small">只存在这个浏览器里，对战页也会用。调好后把数字告诉 Claude，写进场景文件就对所有人生效。</span></div>
+    <div class="row"><h2 id="h-anim">场景效果</h2><span class="muted small">只存在这个浏览器里，对战页也会用。调好后把数字告诉 Claude，写进场景文件就对所有人生效。</span></div>
     <div class="row" id="fpsRows"></div>
     <div class="row">
       <label class="c"><input type="checkbox" id="fpsLink">全部一起调</label>
