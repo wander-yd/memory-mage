@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>像素工坊 · 法师对决工作台</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="icon" href="assets/icons/fireball.png">
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/workshop.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">法师对决工作台</span>
+  <nav class="tabs" aria-label="工作区"><a href="game.html">对战</a><a href="index.html">场景预览</a><a href="workshop.html" aria-current="page">像素工坊</a></nav>
+</header>
+<main>
+  <p class="muted">导入图片或 sprite sheet → 按需转换成真正的像素画 → 逐帧修改 → 导出。所有处理都在你的浏览器里完成，图片不会上传；作品会自动存在这个浏览器里。</p>
+  <p class="note" id="msg" role="status"></p>
+
+  <div class="ws">
+    <!-- 1. import + slice -->
+    <section class="panel" aria-labelledby="h-import">
+      <div class="spread"><h2 id="h-import">1. 导入</h2><span class="num muted small" id="srcInfo">还没有图片</span></div>
+      <div class="drop checker" id="drop">
+        <canvas id="src" class="px"></canvas>
+        <div class="dropmsg" id="dropmsg">
+          <p><strong>把图片拖到这里</strong></p>
+          <p class="muted small">一张图、一张 sprite sheet，或多张连续帧</p>
+          <p><button type="button" class="primary" id="browse">选择文件</button></p>
+        </div>
+      </div>
+      <input type="file" id="file" accept="image/*" multiple hidden>
+      <div class="row small">
+        <span class="muted">示例：</span>
+        <button type="button" data-sample="red_back">红·背面</button><button type="button" data-sample="red_front">红·正面</button>
+        <button type="button" data-sample="blue_back">蓝·背面</button><button type="button" data-sample="blue_front">蓝·正面</button>
+        <button type="button" data-sample="red_mage_idle_video" data-cols="9">红·待机 9 帧</button>
+      </div>
+      <label class="c"><input type="checkbox" id="asFrames" checked>选了多张图时，每张当作一帧</label>
+      <div class="grid2">
+        <label class="f" for="cols">横向帧数<input type="number" id="cols" min="1" max="64" value="1"></label>
+        <label class="f" for="rows">纵向帧数<input type="number" id="rows" min="1" max="32" value="1"></label>
+      </div>
+      <details>
+        <summary class="muted small">四周要裁掉的边（像素）</summary>
+        <div class="grid2" style="margin-top:8px">
+          <label class="f" for="left">左<input type="number" id="left" min="0" value="0"></label>
+          <label class="f" for="right">右<input type="number" id="right" min="0" value="0"></label>
+          <label class="f" for="top">上<input type="number" id="top" min="0" value="0"></label>
+          <label class="f" for="bottom">下<input type="number" id="bottom" min="0" value="0"></label>
+        </div>
+      </details>
+      <button type="button" id="slice" class="primary" disabled>按这个设置切成帧</button>
+      <p class="muted small">切帧只是把图分开，不做任何转换。重新切帧会替换下面所有的帧。</p>
+    </section>
+
+    <!-- 3. frames + 4. editor -->
+    <section class="panel mid" aria-labelledby="h-edit">
+      <div class="spread"><h2 id="h-edit">3. 帧与编辑</h2><span class="num muted small" id="frameInfo"></span></div>
+      <div class="strip checker" id="strip" aria-label="所有帧"></div>
+      <div class="row small">
+        <button type="button" id="fDup">复制这帧</button><button type="button" id="fDel">删除这帧</button>
+        <button type="button" id="fLeft">← 前移</button><button type="button" id="fRight">后移 →</button>
+        <button type="button" id="fFlip">水平翻转</button><button type="button" id="fRevert">还原成原图</button>
+      </div>
+      <div class="tools" role="toolbar" aria-label="编辑工具">
+        <button type="button" data-tool="pencil" aria-pressed="true" title="铅笔（B）">铅笔</button>
+        <button type="button" data-tool="eraser" aria-pressed="false" title="橡皮（E）">橡皮</button>
+        <button type="button" data-tool="picker" aria-pressed="false" title="吸管（I）">吸管</button>
+        <button type="button" data-tool="fill" aria-pressed="false" title="油漆桶（G）">油漆桶</button>
+        <span class="sep"></span>
+        <button type="button" id="undo" title="撤销（Ctrl+Z）">撤销</button><button type="button" id="redo" title="重做（Ctrl+Y）">重做</button>
+        <span class="sep"></span>
+        <label class="c small"><input type="checkbox" id="onion">洋葱皮</label>
+        <label class="c small"><input type="checkbox" id="gridOn" checked>网格</label>
+        <label class="c small" for="ezoom">放大<select id="ezoom"><option value="0">自动</option><option>2</option><option>4</option><option>8</option><option>12</option><option>16</option><option>24</option></select></label>
+      </div>
+      <div class="colours"><input type="color" id="colour" value="#d2a85a" aria-label="当前颜色"><span class="num small" id="colourHex">#d2a85a</span><div class="pal" id="pal" aria-label="常用颜色"></div></div>
+      <div class="editor checker scroll"><canvas id="ed" class="px"></canvas></div>
+      <p class="muted small" id="cursor">在画布上点击或拖动来画。</p>
+    </section>
+
+    <!-- 2. convert, 5. preview, 6. export -->
+    <div class="col">
+      <section class="panel" aria-labelledby="h-conv">
+        <h2 id="h-conv">2. 转换成像素画（可选）</h2>
+        <div class="seg" role="radiogroup" aria-label="转换引擎">
+          <label><input type="radio" name="engine" value="snapper" checked>Pixel Snapper</label>
+          <label><input type="radio" name="engine" value="unfake">unfake</label>
+        </div>
+        <p class="muted small" id="engineNote">正在载入转换组件……</p>
+        <div class="grid2">
+          <label class="f" for="colors">颜色数（Pixel Snapper）<input type="number" id="colors" min="2" max="64" value="16"></label>
+          <label class="f" for="pixelSize">像素块大小（0 = 自动）<input type="number" id="pixelSize" min="0" max="128" step="0.5" value="0"></label>
+        </div>
+        <label class="f" for="bgMode">去背景<select id="bgMode">
+          <option value="auto">自动（已透明就不处理，否则从边缘去）</option>
+          <option value="flood">从边缘往里去</option><option value="key">全图去掉背景色</option><option value="none">不去</option></select></label>
+        <label class="f" for="tol">容差 <output id="tolOut">18</output><input type="range" id="tol" min="0" max="80" value="18"></label>
+        <label class="c"><input type="checkbox" id="shared" checked>所有帧共用一份调色板</label>
+        <div class="row">
+          <button type="button" class="primary" id="convAll" disabled>转换全部帧</button>
+          <button type="button" id="convOne" disabled>只转换这一帧</button>
+          <button type="button" id="revertAll" disabled>全部还原</button>
+        </div>
+        <p class="muted small">转换总是从原图开始，会覆盖这几帧的手动修改。效果不好就换另一个引擎，或手动填像素块大小。</p>
+      </section>
+
+      <section class="panel" aria-labelledby="h-prev">
+        <h2 id="h-prev">5. 预览</h2>
+        <div class="player checker"><canvas id="pv" class="px"></canvas></div>
+        <div class="row small">
+          <button type="button" id="play">暂停</button>
+          <label class="c" for="fps">帧率<input type="number" id="fps" min="1" max="60" value="12" style="width:4.5em"></label>
+          <label class="c" for="pzoom">放大<select id="pzoom"><option>1</option><option>2</option><option selected>4</option><option>6</option><option>8</option></select></label>
+          <label class="c"><input type="checkbox" id="guides" checked>脚底线</label>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="h-exp">
+        <h2 id="h-exp">6. 导出</h2>
+        <label class="f" for="name">名称<input type="text" id="name" value="sprite" maxlength="40"></label>
+        <div class="grid2">
+          <label class="f" for="sheetCols">sheet 每行几帧<input type="number" id="sheetCols" min="1" max="64" value="0" placeholder="自动"></label>
+          <label class="f" for="scale">放大倍数<select id="scale"><option>1</option><option>2</option><option>4</option><option>8</option></select></label>
+        </div>
+        <div class="grid2">
+          <button type="button" id="dlFrame">下载这一帧</button>
+          <button type="button" class="primary" id="dlSheet">下载整张 sheet</button>
+          <button type="button" id="dlZip">下载全部帧（ZIP）</button>
+          <button type="button" id="dlJson">下载数据（JSON）</button>
+        </div>
+        <button type="button" id="toScene">放进场景里看</button>
+        <p class="muted small">"每行几帧"填 0 表示自动：16 帧以内排一行，更多就每行 8 帧。</p>
+        <details><summary class="muted small">需要大改？</summary>
+          <p class="small">可以导出后用 <a href="https://www.piskelapp.com/p/create" target="_blank" rel="noopener">Piskel</a>（免费网页像素编辑器）修改，再拖回来。也可以用 <a href="https://spritefusion.com/pixel-snapper" target="_blank" rel="noopener">Pixel Snapper 网页版</a> 单独转换。</p>
+        </details>
+        <button type="button" id="clearAll">清空，重新开始</button>
+      </section>
+    </div>
+  </div>
+  <p class="muted small">转换引擎：<a href="https://github.com/Hugo-Dz/spritefusion-pixel-snapper" target="_blank" rel="noopener">Pixel Snapper</a>（MIT）、<a href="https://github.com/jenissimo/unfake.js" target="_blank" rel="noopener">unfake.js</a>（MIT）。授权文件在 vendor/ 目录里。</p>
+</main>
+<script type="module" src="js/workshop/main.js"></script>
+</body>
+</html>
