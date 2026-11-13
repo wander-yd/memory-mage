@@ -7,15 +7,9 @@
  "layers": [
   {
    "id": "sky",
-   "name": "天空、月亮",
+   "name": "天空、远山、废墟",
    "file": "assets/layers/v2/sky.png",
-   "depth": 0.0
-  },
-  {
-   "id": "far",
-   "name": "远山、废墟",
-   "file": "assets/layers/v2/far.png",
-   "depth": 0.03
+   "depth": 0.015
   },
   {
    "id": "wall",
