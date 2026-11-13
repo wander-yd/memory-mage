@@ -31,7 +31,7 @@ uniform float burst; uniform vec2 burstAt;
 uniform vec2 shiftPx, pivot; uniform float scl, flip, whiten;
 uniform float addMode; uniform vec3 tint;
 uniform float flick, heatK, fogAmt, fogDep; uniform vec3 fogCol;
-uniform float mSat, rimK, rimPx; uniform vec2 rimDir; uniform vec3 rimCol;
+uniform float mSat, rimK, rimPx, shadeK; uniform vec2 rimDir, artSize; uniform vec3 rimCol;
 const vec2 SIZE = vec2(${f(W)}, ${f(H)});
 uniform float margU;
 vec4 sampleAt(vec2 p){                        // layer colour at scene position p (sprite cell or full layer)
@@ -68,6 +68,11 @@ void main(){
     float y = dot(c.rgb, vec3(0.3,0.59,0.11));
     float glow = smoothstep(0.82, 0.98, max(c.r, max(c.g, c.b))/max(c.a,0.01));   // self-lit bits (staff gem) keep their colour
     c.rgb = mix(mix(vec3(y), c.rgb, mSat)*tint, c.rgb, glow*0.7);
+    if(spr > 0.5){                               // side facing the light is brighter, far side darker — one step per art pixel
+      vec2 u = (floor((p0-sprRect.xy)/sprRect.zw*artSize)+0.5)/artSize;
+      float t = clamp(dot(u-0.5, rimDir)*1.4+0.5, 0.0, 1.0);
+      c.rgb *= mix(1.0-shadeK, 1.0, t);
+    }
     vec4 n1 = sampleAt(p0 + rimDir*rimPx), n2 = sampleAt(p0 + rimDir*rimPx*2.0);
     float dark = step(dot(c.rgb/max(c.a,0.01), vec3(0.3,0.59,0.11)), 0.13);                   // this pixel is outline
     float n1line = n1.a*step(dot(n1.rgb/max(n1.a,0.01), vec3(0.3,0.59,0.11)), 0.13);          // next one toward the fire is outline
@@ -93,7 +98,7 @@ void main(){
 
 const UNIFORMS = ['tex', 'dep', 'la', 'lb', 'depthConst', 'useDep', 'zoom', 'alphaMul', 'time', 'anim', 'off',
   'spr', 'sprF', 'sprRect', 'sprGrid', 'bobPx', 'bobMid', 'isStage', 'wBaked', 'wLive', 'wShield', 'lightMul',
-  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt', 'shiftPx', 'pivot', 'scl', 'flip', 'whiten', 'margU', 'addMode', 'tint', 'flick', 'heatK', 'fogAmt', 'fogDep', 'fogCol', 'mSat', 'rimK', 'rimPx', 'rimDir', 'rimCol'];
+  'floorTop', 'lpos', 'lcol', 'burst', 'burstAt', 'shiftPx', 'pivot', 'scl', 'flip', 'whiten', 'margU', 'addMode', 'tint', 'flick', 'heatK', 'fogAmt', 'fogDep', 'fogCol', 'mSat', 'rimK', 'rimPx', 'rimDir', 'rimCol', 'shadeK', 'artSize'];
 
 export function createRenderer(canvas, scene) {
   const gl = canvas.getContext('webgl', { premultipliedAlpha: true, antialias: false });
@@ -156,7 +161,8 @@ export function createRenderer(canvas, scene) {
       gl.uniform2f(U.pivot, c.pivot ? c.pivot[0] : 0, c.pivot ? c.pivot[1] : 0);
       gl.uniform1f(U.margU, c.sprite ? 0 : (c.margin || 0)); gl.uniform1f(U.addMode, c.add ? 1 : 0); gl.uniform3f(U.tint, ...(c.tint || [1, 1, 1]));
       const lk = c.look; gl.uniform1f(U.rimK, lk ? lk.rim : 0);
-      if (lk) { gl.uniform1f(U.mSat, lk.sat); gl.uniform1f(U.rimPx, lk.px || (c.sprite && c.tex.w ? c.sprite.rect[2] / (c.tex.w / c.sprite.cols) * (lk.artPx || 1) : 4)); gl.uniform2f(U.rimDir, ...lk.dir); gl.uniform3f(U.rimCol, ...lk.rimColor); }
+      if (lk) { gl.uniform1f(U.mSat, lk.sat); gl.uniform1f(U.rimPx, lk.px || (c.sprite && c.tex.w ? c.sprite.rect[2] / (c.tex.w / c.sprite.cols) * (lk.artPx || 1) : 4)); gl.uniform2f(U.rimDir, ...lk.dir); gl.uniform3f(U.rimCol, ...lk.rimColor); gl.uniform1f(U.shadeK, lk.shade || 0);
+        if (c.sprite && c.tex.w) gl.uniform2f(U.artSize, c.tex.w / c.sprite.cols, c.tex.h / c.sprite.rows); }
       gl.uniform1f(U.fogAmt, c.fog || 0); gl.uniform1f(U.fogDep, c.dep && c.fog ? 1 : 0);
       gl.uniform1f(U.scl, c.scale || 1); gl.uniform1f(U.flip, c.flip ? 1 : 0); gl.uniform1f(U.whiten, c.whiten || 0);
       gl.uniform1f(U.bobPx, c.bob ? c.bob.px : 0); gl.uniform1f(U.bobMid, c.bob ? c.bob.mid : 0);
