@@ -293,7 +293,7 @@ function toScene() {
   const tall = b ? b.y1 - b.y0 + 1 : m.frame_h;
   const ok = saveCustomClip({ name: m.name, dataUrl: toCanvas(s).toDataURL('image/png'), cols: m.cols, rows: m.rows, frames: m.frames, fps: m.fps,
     frameW: m.frame_w, frameH: m.frame_h, anchor: m.anchor_feet_px, scale: Math.round(380 / tall * 100) / 100 });
-  if (ok) location.href = 'index.html'; else say('这张 sheet 太大，浏览器存不下。可以先转换成像素画（会小很多）再试。');
+  if (ok) location.href = 'preview.html'; else say('这张 sheet 太大，浏览器存不下。可以先转换成像素画（会小很多）再试。');
 }
 
 // ---------- persistence ----------
