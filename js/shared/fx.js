@@ -2,7 +2,7 @@
 // Both are remembered per scene in this browser; the scene's own JSON gives the defaults.
 import { readJson, writeJson } from './storage.js';
 
-export const FX_DEFAULTS = { lightK: 1, fogK: 0, flickSpeed: 1 };
+export const FX_DEFAULTS = { lightK: 1, fogK: 0.5, flickSpeed: 1 };
 export const fx = { ...FX_DEFAULTS };          // current values, read every frame
 export const sceneFx = { ...FX_DEFAULTS };     // this scene's defaults (FX_DEFAULTS + scene.fx)
 
