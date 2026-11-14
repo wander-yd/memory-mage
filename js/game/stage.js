@@ -1,4 +1,3 @@
-import { motionOffset, stepMotion } from '../shared/motion.js';
 // Battle stage: draws the arena and plays back the event list produced by rules.resolveRound.
 // Either mage can cast a fireball, raise a shield, take a hit or fall. Mage 0 is the red mage, mage 1 the blue one.
 import { createRenderer } from '../scene/renderer.js';
@@ -19,7 +18,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
 
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const S = {
-    cur: [0, 0], target: [0, 0], anim: !reduce,
+    cur: [0, 0], target: [0, 0], amp: 28, anim: !reduce,
     shield: [0, 0],            // 0..1 visibility of each mage's shield
     shieldHit: [0, 0],         // flash when a shield blocks
     hit: [0, 0],               // white flash on a mage
@@ -33,7 +32,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   };
 
   // ---------- screen mapping for the 2D overlay (same parallax as the shader) ----------
-  const offPx = () => S.cur;
+  const offPx = () => [S.cur[0] * S.amp, S.cur[1] * S.amp * 0.4];
   const toScreen = ([x, y], d) => {
     const o = offPx();
     return [((x - o[0] * d) - W / 2) * scene.zoom + W / 2, ((y - o[1] * d) - H / 2) * scene.zoom + H / 2];
@@ -161,12 +160,11 @@ export async function createBattleStage({ stage, canvas, overlay }) {
 
   // ---------- loop ----------
   function tick() {
-    stepMotion(S.cur, motionOffset(S.target), 0.06);
+    const dx = S.target[0] - S.cur[0], dy = S.target[1] - S.cur[1];
+    S.cur[0] += dx * 0.06; S.cur[1] += dy * 0.06;
     draw(); requestAnimationFrame(tick);
   }
-  const point = (e) => { S.target = pointerTarget(stage, e); };
-  stage.addEventListener('pointermove', point);
-  stage.addEventListener('pointerdown', point);
+  stage.addEventListener('pointermove', (e) => { S.target = pointerTarget(stage, e); });
   stage.addEventListener('pointerleave', () => { S.target = [0, 0]; });
   requestAnimationFrame(tick);
 
@@ -237,4 +235,3 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; }
   return { play, newRound, reset, setAnim(v) { S.anim = v; } };
 }
-

@@ -1,4 +1,3 @@
-import { motion, saveMotion, motionOffset, stepMotion } from '../shared/motion.js';
 // Scene preview: loads the scene + actor data, builds the draw list each frame.
 import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
@@ -36,7 +35,7 @@ async function boot() {
 
   // ---------- state ----------
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const S = { cur: [0, 0], target: [0, 0], sway: !reduce, anim: !reduce, lastInput: 0,
+  const S = { amp: 36, cur: [0, 0], target: [0, 0], sway: !reduce, anim: !reduce, lastInput: 0,
     fireT: 0, charge: 0, casting: false, released: false, castE: 0, flashT0: 0, flash: 0,
     useCustom: !!(custom && custom.tex), customScale: custom ? (custom.scale || 7) : 7 };
   const P = scene.projectile, idle = actor.clips.idle, cast = actor.clips.cast;
@@ -92,15 +91,13 @@ async function boot() {
       }
       calls.push(c);
     }
-    R.render({ off: S.cur, time: now / 1000, anim: S.anim, flick: S.anim ? flickVal(now) : 0 }, calls);
+    R.render({ off: [S.cur[0] * S.amp, S.cur[1] * S.amp * 0.4], time: now / 1000, anim: S.anim, flick: S.anim ? flickVal(now) : 0 }, calls);
   }
 
   function tick(t) {
-    const automatic = S.sway && t - S.lastInput > 1800;
-    const target = automatic ? [Math.sin(t / 1700) * 0.9, Math.sin(t / 2600) * 0.6] : S.target;
-    const offset = motionOffset(target, automatic);
-    const moved = Math.abs(offset[0] - S.cur[0]) + Math.abs(offset[1] - S.cur[1]) > 0.0005;
-    if (moved) stepMotion(S.cur, offset, 0.08);
+    if (S.sway && t - S.lastInput > 1800) { S.target = [Math.sin(t / 1700) * 0.9, Math.sin(t / 2600) * 0.6]; }
+    const dx = S.target[0] - S.cur[0], dy = S.target[1] - S.cur[1], moved = Math.abs(dx) + Math.abs(dy) > 0.0005;
+    if (moved) { S.cur[0] += dx * 0.08; S.cur[1] += dy * 0.08; }
     if (moved || S.anim) draw();
     requestAnimationFrame(tick);
   }
@@ -135,13 +132,8 @@ async function boot() {
     b.addEventListener('click', () => { S[key] = !S[key]; b.setAttribute('aria-pressed', String(S[key])); S.lastInput = 0; draw(); }); };
   press('sway', 'sway'); press('animBtn', 'anim');
   $('center').addEventListener('click', () => { S.sway = false; $('sway').setAttribute('aria-pressed', 'false'); S.target = [0, 0]; });
-  for (const [id, name] of [['amp', 'manual'], ['autoAmp', 'auto']]) {
-    const input = $(id), out = $(id + 'Out');
-    input.value = motion[name]; out.textContent = motion[name] + ' px';
-    input.addEventListener('input', () => {
-      saveMotion(name, +input.value); out.textContent = motion[name] + ' px';
-    });
-  }
+  $('amp').addEventListener('input', () => { S.amp = +$('amp').value; $('ampOut').textContent = S.amp + ' px'; draw(); });
+  S.amp = +$('amp').value; $('ampOut').textContent = S.amp + ' px';
   $('fireT').addEventListener('input', () => { if (!S.casting) { S.fireT = +$('fireT').value / 100; draw(); } });
   $('cast').addEventListener('click', castSpell);
 
@@ -225,4 +217,3 @@ function wireHud(hud) {
   }));
   sync();
 }
-
