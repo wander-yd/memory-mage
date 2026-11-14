@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+import { motionOffset, stepMotion } from '../js/shared/motion.js';
+
+function harness(page) {
+  let clock = 0, release;
+  const loading = new Promise(resolve => { release = resolve; });
+  const frames = [], queue = [], elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, { value: '0', hidden: false, innerHTML: '', handlers: {}, attrs: {},
+      classList: { add(){}, toggle(){} }, setAttribute(k,v){ this.attrs[k]=v; }, getAttribute(k){ return this.attrs[k]; },
+      appendChild(){}, addEventListener(k,f){ this.handlers[k]=f; }, querySelector(){ return element(id+'child'); },
+      getContext(){ return { clearRect(){}, save(){}, restore(){} }; } });
+    return elements.get(id);
+  };
+  const scene = { size:[1000,600], zoom:1, layers:[], lights:{fireColor:[1,1,1],fireFrom:[0,0],fireTo:[1,1]}, projectile:{pivot:[0,0]}, mages:[{},{}] };
+  const context = {
+    console, Math, performance:{now:()=>clock}, window:{matchMedia:()=>({matches:true})},
+    document:{createElement:()=>element('created')}, requestAnimationFrame:f=>queue.push(f), setTimeout(){},
+    createRenderer:()=>({render:f=>frames.push({anim:f.anim,off:[...f.off]})}),
+    loadSceneData:async()=>({scene,actor:{clips:{idle:{},cast:{fps:8}}}}),
+    loadSceneTextures:()=>loading, mountScenePicker(){}, mountFullscreen(){},
+    loadCustomClip:()=>null, clearCustomClip(){}, motionOffset, stepMotion, motion:{manual:70,auto:38}, saveMotion(){},
+    flickVal:()=>0, fx:{}, sceneFx:{}, saveFx(){}, clearFx(){}, saveFps(){}, clearFps(){},currentSceneId:()=> 'terrace',
+    mageLook(){}, torchCalls(){}, layerCall(){}, spriteOf(){}, loopFrame(){}, pointerTarget:()=>[1,1],
+    $:element, clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t,sstep:()=>0,esc:v=>v,ease:v=>v,wait:async()=>{},
+    mountHud:()=>({cards:[],setHp(){},setName(){},setRound(){},setBudget(){}}),
+  };
+  const source=readFileSync(new URL(page==='duel'?'../js/game/stage.js':'../js/scene/main.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace('export async function createBattleStage','async function createBattleStage');
+  const ctx=vm.createContext(context);
+  const result=vm.runInContext(source+(page==='duel'?';createBattleStage':''),ctx);
+  const ready=page==='duel'?result({stage:element('stage'),canvas:element('gl'),overlay:element('overlay')}):null;
+  return {element,frames,release,ready,
+    async loaded(){ release({}); for(let i=0;i<30;i++)await Promise.resolve(); if(ready)return ready; },
+    tick(t){clock=t;assert.ok(queue.length,'render loop started');queue.shift()(t);},
+    point(t){clock=t;element('stage').handlers.pointermove({});},
+  };
+}
+
+test('Duel starts animated, idles automatically, resumes manual movement and returns smoothly',async()=>{
+  const h=harness('duel'); const api=await h.loaded();
+  h.tick(100);assert.equal(h.frames.at(-1).anim,true,'startup plays even with system reduced-motion preference');
+  h.tick(1901);assert.notEqual(h.frames.at(-1).off[0],0,'idle sway runs without pointer input');
+  h.point(2000);let prev=h.frames.at(-1).off[0];h.tick(2016);
+  assert.ok(Math.abs(h.frames.at(-1).off[0]-(prev+(70-prev)*.06))<1e-9);
+  for(let t=2032;t<3792;t+=16)h.tick(t);
+  prev=h.frames.at(-1).off[0];h.tick(3801);
+  const autoTarget=Math.sin(3801/1700)*.9*38;
+  assert.ok(Math.abs(h.frames.at(-1).off[0]-(prev+(autoTarget-prev)*.06))<1e-9);
+  api.setAnim(false);h.tick(3817);assert.equal(h.frames.at(-1).anim,false);
+  api.setAnim(true);h.tick(3833);assert.equal(h.frames.at(-1).anim,true);
+});
+
+test('Preview loads with animation and sway enabled',async()=>{
+  const h=harness('preview');await h.loaded();h.tick(1901);
+  assert.equal(h.frames.at(-1).anim,true);assert.notEqual(h.frames.at(-1).off[0],0);
+  assert.equal(h.element('animBtn').attrs['aria-pressed'],'true');
+});
+
+test('Preview retains animation and sway choices made before textures finish loading',async()=>{
+  const h=harness('preview');
+  h.element('animBtn').handlers.click();h.element('sway').handlers.click();
+  await h.loaded();h.tick(1901);
+  assert.equal(h.frames.at(-1).anim,false);assert.equal(h.frames.at(-1).off[0],0);
+  assert.equal(h.element('animBtn').attrs['aria-pressed'],'false');
+  h.element('animBtn').handlers.click();h.tick(1917);assert.equal(h.frames.at(-1).anim,true);
+});
+
+test('Duel applies the current menu switch after an asynchronous stage load',async()=>{
+  for(const turnOff of [false,true]){
+    let release;
+    const pending=new Promise(resolve=>{release=resolve;});
+    const elements=new Map(), applied=[];
+    const el=id=>{
+      if(!elements.has(id))elements.set(id,{hidden:id==='gameMenu',handlers:{},attrs:{'aria-pressed':'true'},
+        classList:{toggle(){}},addEventListener(k,f){this.handlers[k]=f},setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},focus(){}});
+      return elements.get(id);
+    };
+    const source=readFileSync(new URL('../js/game/main.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
+    vm.runInNewContext(source,{
+      $:el,esc:v=>v,createBattleStage:()=>pending,mountFullscreen(){},mountScenePicker(){},
+      mountHud:()=>({setHp(){},setName(){},setRound(){}}),MAX_HP:100,ROUNDS:8,
+      URLSearchParams,location:{search:''},document:{querySelector:()=>el('tools'),addEventListener(){}},
+      clearInterval(){},setTimeout(){},console,
+    });
+    if(turnOff)el('animBtn').handlers.click();
+    release({setAnim:v=>applied.push(v)});
+    for(let i=0;i<10;i++)await Promise.resolve();
+    assert.deepEqual(applied,[!turnOff]);
+    assert.equal(el('animBtn').attrs['aria-pressed'],String(!turnOff));
+  }
+});

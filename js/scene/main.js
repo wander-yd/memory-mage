@@ -10,6 +10,19 @@ import { loadSceneTextures, torchCalls, layerCall, mageLook, spriteOf, loopFrame
 import { $, clamp, lerp, sstep, esc } from '../shared/util.js';
 
 async function boot() {
+  // Bind immediately: choices made while images load remain authoritative.
+  const startup = { sway: true, anim: true };
+  let requestDraw = () => {};
+  for (const [id, key] of [['sway', 'sway'], ['animBtn', 'anim']]) {
+    const button = $(id);
+    button.setAttribute('aria-pressed', String(startup[key]));
+    button.addEventListener('click', () => {
+      startup[key] = !startup[key];
+      button.setAttribute('aria-pressed', String(startup[key]));
+      startup.lastInput = 0;
+      requestDraw();
+    });
+  }
   mountScenePicker($('scenePick'));
   mountFullscreen($('fsbox'), $('fsBtn'));
   const { scene, actor } = await loadSceneData();
@@ -35,10 +48,9 @@ async function boot() {
   }
 
   // ---------- state ----------
-  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const S = { cur: [0, 0], target: [0, 0], sway: !reduce, anim: !reduce, lastInput: 0,
+  const S = Object.assign(startup, { cur: [0, 0], target: [0, 0], lastInput: 0,
     fireT: 0, charge: 0, casting: false, released: false, castE: 0, flashT0: 0, flash: 0,
-    useCustom: !!(custom && custom.tex), customScale: custom ? (custom.scale || 7) : 7 };
+    useCustom: !!(custom && custom.tex), customScale: custom ? (custom.scale || 7) : 7 });
   const P = scene.projectile, idle = actor.clips.idle, cast = actor.clips.cast;
   const frameMs = 1000 / cast.fps;
 
@@ -131,9 +143,6 @@ async function boot() {
     S.lastInput = performance.now(); $('hint').classList.add('gone');
   }
   stage.addEventListener('pointermove', point); stage.addEventListener('pointerdown', point);
-  const press = (id, key) => { const b = $(id); b.setAttribute('aria-pressed', String(S[key]));
-    b.addEventListener('click', () => { S[key] = !S[key]; b.setAttribute('aria-pressed', String(S[key])); S.lastInput = 0; draw(); }); };
-  press('sway', 'sway'); press('animBtn', 'anim');
   $('center').addEventListener('click', () => { S.sway = false; $('sway').setAttribute('aria-pressed', 'false'); S.target = [0, 0]; });
   for (const [id, name] of [['amp', 'manual'], ['autoAmp', 'auto']]) {
     const input = $(id), out = $(id + 'Out');
@@ -203,6 +212,7 @@ async function boot() {
     $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(currentSceneId()); clearFx(currentSceneId()); fxSliders.forEach((r) => r()); draw(); });
   }
 
+  requestDraw = draw;
   wireHud(mountHud($('hud')));
   draw(); requestAnimationFrame(tick);
 }
@@ -225,4 +235,5 @@ function wireHud(hud) {
   }));
   sync();
 }
+
 

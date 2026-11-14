@@ -257,6 +257,7 @@ $('animBtn').addEventListener('click', () => {
 
 handoff();
 createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
-  .then((s) => { stage = s; })
+  .then((s) => { stage = s; stage.setAnim($('animBtn').getAttribute('aria-pressed') === 'true'); })
   .catch((e) => { $('stage').insertAdjacentHTML('beforeend', `<p class="fail" style="position:absolute;inset:auto 0 0 0;background:#000a">场景没有加载出来（${esc(e.message)}），游戏仍然可以玩。</p>`); });
+
 

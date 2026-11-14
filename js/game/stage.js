@@ -17,9 +17,8 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   const shieldLayer = scene.layers.find((l) => l.shield), fireLayer = scene.layers.find((l) => l.projectile);
   const tex = await loadSceneTextures(R, scene, scene.layers, actor);
 
-  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const S = {
-    cur: [0, 0], target: [0, 0], anim: !reduce,
+    cur: [0, 0], target: [0, 0], anim: true, lastInput: performance.now(),
     shield: [0, 0],            // 0..1 visibility of each mage's shield
     shieldHit: [0, 0],         // flash when a shield blocks
     hit: [0, 0],               // white flash on a mage
@@ -160,11 +159,13 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   }
 
   // ---------- loop ----------
-  function tick() {
-    stepMotion(S.cur, motionOffset(S.target), 0.06);
+  function tick(t) {
+    const automatic = t - S.lastInput > 1800;
+    const target = automatic ? [Math.sin(t / 1700) * 0.9, Math.sin(t / 2600) * 0.6] : S.target;
+    stepMotion(S.cur, motionOffset(target, automatic), 0.06);
     draw(); requestAnimationFrame(tick);
   }
-  const point = (e) => { S.target = pointerTarget(stage, e); };
+  const point = (e) => { S.target = pointerTarget(stage, e); S.lastInput = performance.now(); };
   stage.addEventListener('pointermove', point);
   stage.addEventListener('pointerdown', point);
   stage.addEventListener('pointerleave', () => { S.target = [0, 0]; });
@@ -237,4 +238,5 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; }
   return { play, newRound, reset, setAnim(v) { S.anim = v; } };
 }
+
 
