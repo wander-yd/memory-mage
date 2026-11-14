@@ -94,7 +94,6 @@ export async function createBattleStage({ stage, canvas, overlay }) {
         calls.push(...torchCalls(l, now, S.anim));
       } else if (l.mage != null) {
         const who = l.mage, c = layerCall(scene, l, now, S.anim, light);
-        c.depth = M[who].depth;
         if (l.shadow) { c.shift = [mageShift(who)[0], 0]; c.alpha = 1 - 0.5 * S.ko[who]; calls.push(c); continue; }
         Object.assign(c, { shift: mageShift(who), whiten: S.hit[who], alpha: mageAlpha(who) });
         if (S.ko[who]) delete c.bob;                                                   // a fallen mage stops bobbing

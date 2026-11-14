@@ -220,7 +220,7 @@
    "id": "redShadow",
    "name": "红法师的影子",
    "file": "assets/layers/terrace/red_shadow.png",
-   "depth": 0.503,
+   "depth": 0.545,
    "mage": 0,
    "shadow": true,
    "fog": 0.06

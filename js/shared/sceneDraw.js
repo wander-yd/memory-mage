@@ -6,7 +6,7 @@
 //   projectile  the fireball — drawn by the page
 //   shield      the ice shield — drawn by the page
 //   anim        torch: flame sheet + optional glow and core sprites
-//   mage: n     belongs to mage n (tint/look/fog from scene.mages[n]); with shadow: true it is that mage's shadow
+//   mage: n     belongs to mage n (depth/tint/look/fog from scene.mages[n]); with shadow: true it is that mage's shadow
 //   everything else is a plain layer (optionally lit, flickering firelight, sprite sheet, bob)
 import { clamp } from './util.js';
 import { fx, flickVal, fogOf } from './fx.js';
@@ -68,6 +68,7 @@ export function layerCall(scene, l, now, anim, light) {
   if (l.flicker && anim) c.alpha = 1 + l.flicker * flickVal(now);
   if (l.firelight) c.alpha = (c.alpha ?? 1) * fx.lightK;
   const m = l.mage != null ? scene.mages[l.mage] : null;
+  if (m) c.depth = m.depth;                                     // mage layers (and their shadows) move with the mage
   if (m && m.tint && !l.shadow) { c.tint = m.tint; c.look = m.look; }
   c.fog = fogOf(m ? m.fog : l.fog);
   if (l.bob && anim && Math.floor(now / l.bob.ms) % 2 === 1) c.bob = l.bob;
