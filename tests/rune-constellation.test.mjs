@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { makeConstellation, isValid, createProgress } from '../js/rune/constellation.js';
 
 test('every star count and many seeds give a valid, solvable pattern', () => {
-  for (let stars = 3; stars <= 12; stars++) for (let seed = 1; seed <= 200; seed++) {
+  for (let stars = 2; stars <= 14; stars++) for (let seed = 1; seed <= 200; seed++) {
     const p = makeConstellation(stars, seed);
     assert.equal(p.length, stars); assert.ok(isValid(p, stars), `stars=${stars} seed=${seed}`);
   }

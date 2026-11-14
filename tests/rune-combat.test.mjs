@@ -11,9 +11,12 @@ test('word damage scales with length', () => {
   assert.ok(d('sun') < d('ember') && d('ember') < d('butterfly'));
 });
 test('number grants shield', () => {
-  const { state, events } = applyClaim(newCombat(), 1, rune('number', '4071'));
-  assert.equal(state.players[1].shield, 12); assert.equal(events[0].t, 'shield');
-  assert.ok(applyClaim(newCombat(), 0, rune('number', '12345')).state.players[0].shield > 12 - 0);
+  for (const d of ['0', '4', '9']) {
+    const { state, events } = applyClaim(newCombat(), 1, rune('number', d));
+    assert.equal(state.players[1].shield, 3); assert.equal(events[0].gain, 3); assert.equal(events[0].t, 'shield');
+  }
+  let s = newCombat(); for (const d of ['1', '2']) s = applyClaim(s, 0, rune('number', d)).state;
+  assert.equal(s.players[0].shield, 6);
 });
 test('shield absorbs damage before HP', () => {
   const s = give(newCombat(), 1, { shield: 8 });
@@ -56,9 +59,11 @@ test('heart heals by rank and respects max HP', () => {
 });
 test('club blocks the opponent, scales with rank, larger puzzle wins, clears', () => {
   let r = applyClaim(newCombat(), 0, rune('poker', '2C'));
-  assert.equal(r.state.players[1].club.stars, 3); assert.equal(r.state.players[0].club, null);
-  r = applyClaim(r.state, 0, rune('poker', 'AC')); assert.equal(r.state.players[1].club.stars, 9);
-  r = applyClaim(r.state, 0, rune('poker', '5C')); assert.equal(r.state.players[1].club.stars, 9);   // smaller does not replace
+  assert.equal(r.state.players[1].club.stars, 2); assert.equal(r.state.players[0].club, null);
+  assert.equal(applyClaim(newCombat(), 0, rune('poker', '10C')).state.players[1].club.stars, 10);
+  assert.equal(applyClaim(newCombat(), 0, rune('poker', 'JC')).state.players[1].club.stars, 11);
+  r = applyClaim(r.state, 0, rune('poker', 'AC')); assert.equal(r.state.players[1].club.stars, 14);
+  r = applyClaim(r.state, 0, rune('poker', '5C')); assert.equal(r.state.players[1].club.stars, 14);   // smaller does not replace
   assert.equal(clearClub(r.state, 1).players[1].club, null);
 });
 test('KO ends the match once and later claims do nothing', () => {

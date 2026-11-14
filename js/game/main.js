@@ -54,7 +54,7 @@ function showScreen(html, mode = 'interaction') {
 
 const params = new URLSearchParams(location.search);
 const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
-if (isLocalhost && params.has('fast')) Object.assign(TIMING, { memorizeSeconds: 3, recallSeconds: 25, roundEndSeconds: 2 });   // test helper
+if (isLocalhost && params.has('fast')) Object.assign(TIMING, { memorizeSeconds: 3, roundEndSeconds: 2 });   // test helper
 
 // ---------- state ----------
 // G.you is 0 for the Host (red mage) and 1 for the Guest (blue mage).
@@ -174,7 +174,7 @@ function renderPanel() {
 function tickClock() {
   const c = G.client, left = (c.deadline ? Math.max(0, Math.ceil((localTime(c.deadline) - nowMs()) / 1000)) : null);
   if (c.phase === 'MEMORIZING') ui.setClock('记忆', left, left <= 3);
-  else if (c.phase === 'RECALLING') ui.setClock(c.challenge ? '被封印' : '回忆', left, left <= 10);
+  else if (c.phase === 'RECALLING') ui.setClock(c.challenge ? '被封印' : '回忆', left, left <= 5);
   else if (c.phase === 'ROUND_END') ui.setClock('下一回合', left, false);
   else ui.setClock('', null);
 }

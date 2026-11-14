@@ -28,7 +28,7 @@ export function applyClaim(stateIn, who, rune) {
     me.spade = null;                                          // the buff is spent by the next Word
     strike('word', base, Math.round(base * mult), { mult });
   } else if (rune.type === 'number') {
-    const gain = rune.value.length * COMBAT.shieldPerDigit;
+    const gain = COMBAT.shieldPerNumber;
     me.shield += gain;
     events.push({ t: 'shield', who, runeId: rune.id, gain, shield: [state.players[0].shield, state.players[1].shield] });
   } else {

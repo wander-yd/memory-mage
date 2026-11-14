@@ -1,7 +1,7 @@
 // Rune battle tunables. Everything a designer might want to tweak lives here; logic modules read it, never hard-code it.
 
 export const GRID = { cols: 'ABCDEFG'.split(''), rows: 7, occupied: 25 };
-export const TIMING = { memorizeSeconds: 15, recallSeconds: 90, roundEndSeconds: 4, clubTimeoutSeconds: 20, readyTimeoutSeconds: 20 };
+export const TIMING = { memorizeSeconds: 15, recallSeconds: 15, roundEndSeconds: 4, readyTimeoutSeconds: 20 };
 export const CLUB_MIN_MS_PER_STAR = 100;     // Host rejects a constellation 'done' that arrives impossibly fast
 export const VITALS = { startHp: 100, maxHp: 100 };
 
@@ -14,15 +14,15 @@ export const SUITS = [
 export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
 export const RANK_VALUE = { 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, J: 11, Q: 12, K: 13, A: 14 };
 
-/** Number rune: digit count is the difficulty. */
-export const NUMBERS = { minDigits: 2, maxDigits: 6 };
+/** Number rune: a single digit, 0–9. */
+export const NUMBERS = { minDigits: 1, maxDigits: 1 };
 
 export const COMBAT = {
   wordDamagePerLetter: 2,                         // Word damage = length × this
-  shieldPerDigit: 3,                              // Number shield = digits × this (difficulty → reward)
+  shieldPerNumber: 3,                             // every Number rune grants this much Shield
   rankMultiplier: (rank) => (12 + RANK_VALUE[rank] - 2) / 10,   // 2 → 1.2, A → 2.4 (Diamond and Spade)
   heal: (rank) => RANK_VALUE[rank],               // Hearts: 2..14
-  clubStars: (rank) => 3 + Math.floor((RANK_VALUE[rank] - 2) / 2), // 2 → 3 stars, A → 9 stars
+  clubStars: (rank) => RANK_VALUE[rank],          // 2 → 2 stars … A → 14 stars
 };
 
 /** Curated, short, common English words (no obscure or sensitive ones). Lengths 3–9. */

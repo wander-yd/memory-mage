@@ -114,13 +114,16 @@ test('club blocks the target until completed; host rejects claims while blocked;
   assert.equal(g.clients[1].challenge, null);
   assert.ok(g.claim(1, w).ok);
 });
-test('unfinished club times out instead of deadlocking', () => {
+test('club has no timeout: it lasts the whole recall, then the round boundary clears it', () => {
   for (let s = 1; s < 500; s++) {
     const h = harness({ seed: s }); h.startRecall();
     const c = h.rune('poker', (r) => r.value.endsWith('C')); if (!c) continue;
     h.claim(0, c); assert.ok(h.m.state.combat.players[1].club);
-    h.advance(TIMING.clubTimeoutSeconds * 1000 + 100);
-    assert.equal(h.m.state.combat.players[1].club, null); assert.equal(h.clients[1].challenge, null);
+    h.advance(TIMING.recallSeconds * 1000 - 1);
+    assert.ok(h.m.state.combat.players[1].club, 'still blocked just before recall ends'); assert.ok(h.clients[1].challenge);
+    h.advance(1); assert.equal(h.m.state.phase, PHASE.ROUND_END);
+    h.advance(TIMING.roundEndSeconds * 1000);
+    assert.equal(h.m.state.phase, PHASE.READY); assert.equal(h.m.state.combat.players[1].club, null); assert.equal(h.clients[1].challenge, null);
     return;
   }
   assert.fail('no club board found');

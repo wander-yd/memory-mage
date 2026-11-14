@@ -30,7 +30,6 @@
 .cell[data-type=number] .rune{--shape:polygon(13% 0,87% 0,100% 50%,87% 100%,13% 100%,0 50%)}
 .cell[data-type=poker]{--edge:#b79cff;--fill:#2a2150;--ink:#e8dfff}
 .cell[data-type=poker] .rune{--shape:polygon(7% 0,93% 0,100% 16%,100% 84%,93% 100%,7% 100%,0 84%,0 16%)}
-.coord{position:absolute;left:calc(8*var(--u));top:calc(3*var(--u));z-index:2;font:500 calc(12*var(--u))/1 var(--mono);color:var(--ink,#fff);opacity:.6}
 .txt{position:absolute;inset:0;z-index:1;display:grid;place-items:center;padding-top:calc(5*var(--u));font:600 var(--fs,calc(22*var(--u)))/1 var(--hud);letter-spacing:.04em;color:var(--ink,#fff);white-space:nowrap}
 .cell[data-type=word] .txt,.cell[data-type=poker] .txt{text-transform:none}
 .txt i{font-style:normal;margin-left:.08em}.txt .sH,.txt .sD{color:#ff8494}.txt .sS,.txt .sC{color:#e9eeff}
@@ -38,7 +37,6 @@
 
 .cell[data-state=empty] .rune{display:none}
 .cell[data-state=empty]::after{content:"";position:absolute;inset:0;border:calc(1.5*var(--u)) dashed #ffffff26;border-radius:calc(10*var(--u));background:#0a0c1a40}
-.cell[data-state=empty]::before{content:attr(data-c);position:absolute;left:calc(8*var(--u));top:calc(3*var(--u));font:500 calc(12*var(--u))/1 var(--mono);color:#ffffff40}
 .cell[data-state=hidden] .txt{opacity:.5}
 .cell[data-state=hidden]:hover .txt,.cell.sel[data-state=hidden] .txt{opacity:1}
 .cell[data-state=claimed] .rune{filter:saturate(.45) brightness(.62);animation-play-state:paused}

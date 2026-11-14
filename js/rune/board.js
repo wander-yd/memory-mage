@@ -34,7 +34,7 @@ function makeNumbers(n, rng) {
   const seen = new Set(), out = [];
   while (out.length < n) {
     const digits = randInt(rng, NUMBERS.minDigits, NUMBERS.maxDigits);
-    let s = String(randInt(rng, 1, 9));
+    let s = String(randInt(rng, digits === 1 ? 0 : 1, 9));     // a lone digit may be 0; longer numbers never start with 0
     for (let i = 1; i < digits; i++) s += String(randInt(rng, 0, 9));
     if (!seen.has(s)) { seen.add(s); out.push(s); }
   }

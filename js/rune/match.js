@@ -75,9 +75,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
       if (M.phase === PHASE.MEMORIZING && now >= M.deadline) {
         M.phase = PHASE.RECALLING; M.deadline = now + TIMING.recallSeconds * 1000; phaseChanged();
       } else if (M.phase === PHASE.RECALLING) {
-        M.combat.players.forEach((p, who) => {            // an unfinished constellation must never deadlock the match
-          if (p.club && now >= p.club.until) { M.combat = clearClub(M.combat, who); send('CONSTELLATION_COMPLETED', { who, timedOut: true, combat: M.combat }); }
-        });
+        // A Club challenge has no timeout of its own: it lasts until solved or until recall ends (resetRound clears it).
         if (now >= M.deadline) endRound(now, 'timer');
       } else if (M.phase === PHASE.ROUND_END && now >= M.deadline) {
         M.phase = PHASE.NEXT_ROUND; startRound(now);
@@ -106,7 +104,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
       if (club) {
         const c = M.combat.players[club.target].club;
         if (c.runeId === rune.id) {                        // this Club is the one in force (a smaller one does not replace a bigger one)
-          c.id = `${M.roundId}:${rune.id}`; c.seed = M.roundId * 131 + Number(rune.id.slice(1)); c.startedAt = now; c.until = now + TIMING.clubTimeoutSeconds * 1000;
+          c.id = `${M.roundId}:${rune.id}`; c.seed = M.roundId * 131 + Number(rune.id.slice(1)); c.startedAt = now;
           started = { target: club.target, challenge: { id: c.id, stars: c.stars, seed: c.seed } };
         }
       }

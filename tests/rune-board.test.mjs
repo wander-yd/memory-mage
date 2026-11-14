@@ -42,7 +42,10 @@ test('poker cards are unique, well formed, and all four suits appear', () => {
 });
 test('numbers are digit strings, words are lowercase letters and unique', () => {
   const b = generateBoard(7);
-  b.runes.filter((r) => r.type === 'number').forEach((r) => assert.match(r.value, /^[1-9]\d{1,5}$/));
+  for (let seed = 1; seed <= 50; seed++) {
+    const nums = generateBoard(seed).runes.filter((r) => r.type === 'number').map((r) => r.value);
+    nums.forEach((v) => assert.match(v, /^[0-9]$/)); assert.equal(new Set(nums).size, nums.length);
+  }
   const words = b.runes.filter((r) => r.type === 'word').map((r) => r.value);
   words.forEach((w) => assert.match(w, /^[a-z]+$/)); assert.equal(new Set(words).size, words.length);
   assert.ok(new Set(words.map((w) => w.length)).size >= 3, 'lengths vary');

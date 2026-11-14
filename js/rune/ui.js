@@ -34,7 +34,7 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
   // Occupied cells are laid out by coordinate (column letter, row number); each one floats on its own slow cycle.
   for (const r of rows) for (const c of cols) {
     const coord = c + r, cell = el(`<div class="cell" data-c="${coord}" data-state="empty">
-      <div class="rune"><span class="coord">${coord}</span><span class="txt"></span></div></div>`);
+      <div class="rune"><span class="txt"></span></div></div>`);
     const rune = cell.querySelector('.rune');
     rune.style.setProperty('--fd', (5 + Math.random() * 4).toFixed(2) + 's');
     rune.style.setProperty('--fdel', (-Math.random() * 8).toFixed(2) + 's');
@@ -44,7 +44,7 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
     grid.append(cell); cells.set(coord, cell);
   }
 
-  const S = { sel: null, buf: '', phase: 'WAITING', blocked: false, runes: new Map(), pending: new Set() };
+  const S = { sel: null, buf: '', phase: 'WAITING', blocked: false, runes: new Map(), pending: new Set(), hover: null };
   const selectable = (coord) => { const r = S.runes.get(coord); return !!r && !r.claimedBy && !S.pending.has(coord); };
 
   function paintCell(coord) {
@@ -71,8 +71,9 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
     const prev = S.sel; S.sel = next; S.buf = '';             // moving to another cell starts a fresh answer
     if (prev) paintCell(prev); if (next) paintCell(next);
   }
-  grid.addEventListener('pointermove', (e) => { const c = e.target.closest('.cell'); select(c ? c.dataset.c : null); });
-  grid.addEventListener('pointerleave', () => select(null));
+  // Remember the cell under the pointer even when claiming is off, so a resting mouse works the moment recall starts.
+  grid.addEventListener('pointermove', (e) => { const c = e.target.closest('.cell'); S.hover = c ? c.dataset.c : null; select(S.hover); });
+  grid.addEventListener('pointerleave', () => { S.hover = null; select(null); });
   grid.addEventListener('pointerdown', (e) => { const c = e.target.closest('.cell'); if (c) select(c.dataset.c); });   // touch: tap to select
 
   /** Typing goes straight to the hovered cell. Only this player's own screen ever sees it, and only Enter sends anything. */
@@ -99,6 +100,7 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
       grid.parentElement.classList.toggle('blocked', !!c.challenge);
       for (const coord of cells.keys()) paintCell(coord);
       if (S.sel && (!canAct() || !selectable(S.sel))) select(null);
+      if (!S.sel && S.hover && canAct()) select(S.hover);
     },
     /** The Host answered a claim we sent. */
     claimResult(coord, ok, reason) {
@@ -130,11 +132,13 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
       if (!challenge) { cs.hidden = true; delete cs.dataset.id; return; }
       if (cs.dataset.id === challenge.id && !cs.hidden) return;
       cs.dataset.id = challenge.id; cs.hidden = false; select(null);
-      const stars = makeConstellation(challenge.stars, challenge.seed), build = () => {
+      const stars = makeConstellation(challenge.stars, challenge.seed);
+      const k = stars.length > 9 ? 0.75 : 1;                  // many stars sit closer together: draw them smaller
+      const build = () => {
         const progress = createProgress(stars.length), NS = 'http://www.w3.org/2000/svg';
         const lines = stars.slice(1).map((s, i) => `<line data-l="${i}" x1="${stars[i].x}" y1="${stars[i].y}" x2="${s.x}" y2="${s.y}"/>`).join('');
         svg.innerHTML = `<g class="lines">${lines}</g>` + stars.map((s) => `<g class="star" data-i="${s.i}" transform="translate(${s.x} ${s.y})">
-          <circle class="hit" r="5.5"/><circle class="ring" r="3.6"/><circle class="core" r="1.7"/><text y="-4.6">${s.i + 1}</text></g>`).join('');
+          <circle class="hit" r="${5.5 * k}"/><circle class="ring" r="${3.6 * k}"/><circle class="core" r="${1.7 * k}"/><text y="${-4.6 * k}" style="font-size:${3.4 * k}px">${s.i + 1}</text></g>`).join('');
         const paint = () => {
           svg.querySelectorAll('.star').forEach((g) => { const i = +g.dataset.i; g.classList.toggle('done', i < progress.next); g.classList.toggle('next', i === progress.next); });
           svg.querySelectorAll('line').forEach((l) => l.classList.toggle('on', +l.dataset.l < progress.next - 1));
@@ -143,7 +147,8 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
         const at = (e) => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
         const test = (e) => {
           if (progress.done) return;
-          const p = at(e), s = stars.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 5.5);
+          const p = at(e);                                    // the nearest star within reach, so close stars are never confused
+          const s = stars.map((q) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter((o) => o.d < 5.5 * k).sort((x, y) => x.d - y.d)[0]?.q;
           if (!s) return;
           if (progress.hit(s.i)) {
             paint();
