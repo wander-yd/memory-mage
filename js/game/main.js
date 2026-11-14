@@ -12,7 +12,7 @@ import { VITALS, TIMING } from '../rune/config.js';
 import { $, esc } from '../shared/util.js';
 
 mountScenePicker($('scenePick'));
-mountFullscreen($('fsbox'), $('fsBtn'));
+mountFullscreen($('fsbox'), $('fsBtn'), { key: false });   // F is a letter players type here
 const view = $('view');
 const gameUi = $('gameUi'), menu = $('gameMenu'), menuButton = $('menuBtn');
 let focusBeforeMenu = null;
@@ -45,8 +45,9 @@ for (const surface of [gameUi, menu, document.querySelector('.stage-tools')]) {
 }
 /** mode: 'interaction' (full panel), 'bar' (small clickable bar at the bottom, board stays visible), 'idle' (nothing). */
 function showScreen(html, mode = 'interaction') {
-  gameUi.classList.toggle('battle', mode === 'bar');
-  gameUi.classList.toggle('bar', mode === 'bar');
+  gameUi.classList.toggle('battle', mode === 'bar' || mode === 'gameover');
+  gameUi.classList.toggle('compact', mode === 'bar' || mode === 'gameover');   // not 'bar': site.css already uses that name
+  gameUi.classList.toggle('gameover', mode === 'gameover');
   gameUi.classList.toggle('idle', mode === 'idle');
   view.innerHTML = html;
   view.scrollTop = 0;
@@ -69,7 +70,7 @@ const localTime = (t) => (G.clock ? G.clock.toLocal(t) : t);
 const ui = mountRuneUi($('runeLayer'), {
   canAct: () => G.client.phase === 'RECALLING' && !G.client.challenge && menu.hidden,
   isMenuOpen: () => !menu.hidden,
-  onSubmit: submitClaim,
+  onType: submitClaim,
   onConstellationDone: (id) => {
     const msg = { roundId: G.client.roundId, challengeId: id };
     if (G.role === 'host') G.match.constellationDone({ who: 0, ...msg }, nowMs());
@@ -101,10 +102,10 @@ function submitClaim(coordinate, answer) {
   if (G.role === 'host') G.match.claim(msg, nowMs());
   else {
     G.link.send({ t: 'CLAIM_ATTEMPT', ...msg });
-    setTimeout(() => { if (G.pending.has(claimId)) { ui.claimResult(G.pending.get(claimId), false); G.pending.delete(claimId); ui.toast('没有收到房主的回应', 'bad'); } }, 5000);
+    setTimeout(() => { if (G.pending.has(claimId)) { G.pending.delete(claimId); ui.toast('没有收到房主的回应', 'bad'); } }, 5000);
   }
 }
-const REASON = { wrong: '答案不对', taken: '被对手抢先了', blocked: '你被星座封印了', 'too-early': '还在记忆阶段', 'stale-round': '', phase: '', empty: '这里是空格' };
+const REASON = { wrong: '不对，这格锁 1.5 秒', taken: '被对手抢先了', blocked: '你被星座封印了', 'too-early': '还在记忆阶段', 'stale-round': '', phase: '', empty: '这里是空格', partial: '', locked: '' };
 function onRejected(msg) {
   const coord = G.pending.get(msg.claimId); G.pending.delete(msg.claimId);
   if (coord) ui.claimResult(coord, false, msg.reason);
@@ -128,8 +129,9 @@ function handle(msg) {
     G.fxBusy++; stage.queueRune(e, onImpact).then(() => { G.fxBusy--; syncHud(); });
   }
   if (client.needsSnapshot && G.role === 'guest' && nowMs() - G.lastSnapAsk > 1000) { G.lastSnapAsk = nowMs(); G.link.send({ t: 'REQUEST_SNAPSHOT' }); }
+  if (before.roundId !== client.roundId) ui.clearInput();
   if (before.phase !== client.phase && client.phase === 'MEMORIZING') ui.toast('记住所有符文！');
-  if (before.phase !== client.phase && client.phase === 'RECALLING') ui.toast('开始回忆：鼠标悬停符文，直接打字，Enter 提交');
+  if (before.phase !== client.phase && client.phase === 'RECALLING') ui.toast('开始回忆：鼠标悬停符文直接打字，打对自动认领');
   render();
   if (client.phase === 'READY' && G.readyFor !== client.roundId) {
     const roundId = G.readyFor = client.roundId;               // tell the Host we have the board and are ready
@@ -142,7 +144,9 @@ function handle(msg) {
 
 function render() {
   const c = G.client;
-  ui.render(c); ui.show(c.phase !== 'WAITING' && !!c.board);
+  ui.render(c); ui.show(!['WAITING', 'READY', 'COUNTDOWN'].includes(c.phase) && !!c.board);   // nothing to peek at before memorizing
+  $('surrender').disabled = !G.role || ['WAITING', 'MATCH_END'].includes(c.phase);
+  if (c.phase !== 'COUNTDOWN') ui.setCountdown(null);                 // don't wait for the next clock tick
   if (c.combat) ui.setBadges(c.combat, G.you);
   ui.showConstellation(c.challenge && c.phase === 'RECALLING' ? c.challenge : null);
   syncHud(); renderPanel();
@@ -152,7 +156,8 @@ function renderPanel() {
   const c = G.client, key = `${c.phase}:${c.roundId}:${c.endReason}:${c.winner}`;
   if (key === G.panelKey) return;
   G.panelKey = key;
-  if (c.phase === 'READY') showScreen(`<div class="stack center"><div class="eyebrow">第 ${c.round} 回合</div><h2 class="title">新的符文板就绪，等待双方准备…</h2></div>`, 'bar');
+  if (c.phase === 'COUNTDOWN') showScreen('', 'idle');
+  else if (c.phase === 'READY') showScreen(`<div class="stack center"><div class="eyebrow">第 ${c.round} 回合</div><h2 class="title">新的符文板就绪，等待双方准备…</h2></div>`, 'bar');
   else if (c.phase === 'MEMORIZING' || c.phase === 'RECALLING') showScreen('', 'idle');
   else if (c.phase === 'ROUND_END') {
     const s = c.summary || { claimed: [0, 0], unclaimed: 0, reason: '' }, me = G.you;
@@ -161,11 +166,13 @@ function renderPanel() {
       <p class="muted">所有符文的答案已显示在板上。生命 ${s.hp[me]} vs ${s.hp[1 - me]} · 护盾 ${s.shield[me]} vs ${s.shield[1 - me]}。马上进入下一回合……</p></div>`, 'bar');
   } else if (c.phase === 'MATCH_END') {
     const why = { disconnect: '对手断线了，比赛结束。', 'host-lost': '房主断线了，比赛结束。', 'ready-timeout': '有一方迟迟没有准备好，比赛结束。' }[c.endReason];
-    const title = why ? '比赛结束' : c.winner === G.you ? '你赢了！' : c.winner == null ? '平局' : '你输了';
-    const hp = c.combat ? `<p class="muted">最终生命：你 ${c.combat.players[G.you].hp} · 对手 ${c.combat.players[1 - G.you].hp}</p>` : '';
-    showScreen(`<div class="stack center"><div class="eyebrow">符文记忆对战</div><h2 class="title">${title}</h2>${why ? `<p class="muted">${why}</p>` : hp}
-      <div class="row">${G.role === 'host' && !why ? '<button type="button" class="primary" id="rematch">再来一局</button>' : ''}${G.role === 'guest' && !why ? '<span class="muted">等待房主开始下一局…</span>' : ''}
-      <button type="button" id="toLobby">返回大厅</button></div></div>`, 'bar');
+    const won = c.winner === G.you;
+    const title = why ? '比赛结束' : c.endReason === 'surrender' ? (c.endBy === G.you ? '你投降了' : '对手投降了，你赢了！') : won ? '你赢了！' : c.winner == null ? '平局' : '你输了';
+    const p = c.combat?.players, me = G.you;
+    const stats = p ? `<p class="muted">共 ${c.round} 回合 · 生命 你 ${p[me].hp} / 对手 ${p[1 - me].hp} · 护盾 你 ${p[me].shield} / 对手 ${p[1 - me].shield} · 板上已显示所有答案</p>` : '';
+    showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">GAME OVER</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>` : stats}</div>
+      <div class="row go-actions">${G.role === 'host' && !why ? '<button type="button" class="primary" id="rematch">再来一局</button>' : ''}${G.role === 'guest' && !why ? '<span class="muted">等待房主开始下一局…</span>' : ''}
+      <button type="button" id="toLobby">返回大厅</button></div></div>`, 'gameover');
     $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', leave);
   }
 }
@@ -173,6 +180,7 @@ function renderPanel() {
 /** Countdown shown inside the game. The Host's deadlines are converted to local time on the Guest. */
 function tickClock() {
   const c = G.client, left = (c.deadline ? Math.max(0, Math.ceil((localTime(c.deadline) - nowMs()) / 1000)) : null);
+  ui.setCountdown(c.phase === 'COUNTDOWN' ? Math.max(1, left) : null);
   if (c.phase === 'MEMORIZING') ui.setClock('记忆', left, left <= 3);
   else if (c.phase === 'RECALLING') ui.setClock(c.challenge ? '被封印' : '回忆', left, left <= 5);
   else if (c.phase === 'ROUND_END') ui.setClock('下一回合', left, false);
@@ -235,6 +243,7 @@ function attachGuest() {
     } else if (m.t === 'READY') G.match.ready(1, m.roundId, nowMs());
     else if (m.t === 'CONSTELLATION_DONE') G.match.constellationDone({ who: 1, roundId: m.roundId, challengeId: String(m.challengeId) }, nowMs());
     else if (m.t === 'REQUEST_SNAPSHOT') G.match.resync(1);
+    else if (m.t === 'SURRENDER') G.match.surrender(1);
   });
   link.onClose(() => { if (G.match) G.match.disconnect(1); });
   setTimeout(() => { if (!link.closed) beginMatch(); }, 300);     // give the Guest a moment to attach its handlers
@@ -266,6 +275,12 @@ window.addEventListener('beforeunload', () => { try { G.link?.close(); } catch {
 setInterval(tickClock, 100);
 
 $('leave').addEventListener('click', leave);
+$('surrender').addEventListener('click', () => {           // two clicks, like restart, so it is never an accident
+  const b = $('surrender');
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '确定投降？再点一次'; setTimeout(() => { delete b.dataset.armed; b.textContent = '投降'; }, 3000); return; }
+  delete b.dataset.armed; b.textContent = '投降'; setMenu(false);
+  if (G.role === 'host') G.match?.surrender(0); else G.link?.send({ t: 'SURRENDER' });
+});
 $('restart').addEventListener('click', () => {
   const b = $('restart');
   if (G.role !== 'host' || !G.match) { ui.toast('只有房主可以重新开始'); setMenu(false); return; }

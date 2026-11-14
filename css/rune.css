@@ -48,6 +48,12 @@
 .cell.sel[data-state=hidden] .txt::after{content:"";display:inline-block;width:.08em;height:.9em;margin-left:.1em;background:currentColor;animation:rblink 1s steps(1) infinite}
 .cell.bad::before{content:"";position:absolute;inset:calc(-4*var(--u));z-index:4;border:calc(2.5*var(--u)) solid #ff6a5a;border-radius:calc(13*var(--u));animation:rshake .45s}
 .rune-board.blocked .cell{opacity:.4}
+.cell.locked .rune{filter:grayscale(.7) brightness(.7)}
+.cell.locked.sel::before{border-color:#ff8a7a;box-shadow:none}
+.rune-count{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(10*var(--u));pointer-events:none}
+.rune-count b{font:700 calc(220*var(--u))/1 var(--hud);color:#ffe08a;text-shadow:0 0 calc(40*var(--u)) #ffb84a,0 calc(6*var(--u)) 0 #000;animation:rcount 1s ease-out infinite}
+.rune-count span{font:600 calc(30*var(--u))/1 var(--hud);letter-spacing:.2em;color:#f1ead9;text-shadow:0 2px 6px #000}
+@keyframes rcount{0%{transform:scale(1.25);opacity:.4}25%{transform:scale(1);opacity:1}100%{opacity:1}}
 .rune-layer.still .rune{animation:none}
 @keyframes rfloat{0%,100%{transform:translate(0,0) rotate(0)}50%{transform:translate(var(--fx),var(--fy)) rotate(var(--fr))}}
 @keyframes rblink{50%{opacity:0}}

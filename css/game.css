@@ -80,4 +80,13 @@ summary{cursor:pointer}
 .lobby .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
 .roomcode{font:700 clamp(28px,4cqw,52px)/1 var(--mono);letter-spacing:.3em;color:var(--gold);padding-left:.3em}
 .lobby input{font:600 18px var(--mono);text-transform:uppercase;text-align:center;width:7ch;letter-spacing:.2em}
-.game-ui.battle.bar .duel-panel{pointer-events:auto}
+.game-ui.battle.compact .duel-panel{pointer-events:auto}
+.game-ui.gameover{inset:71% 4% 2%}            /* the band under the board: the board and its answers stay in view */
+.game-ui.gameover .duel-panel{width:min(1000px,100%);height:100%;max-height:100%;display:flex;align-items:center;padding:clamp(6px,1.2cqw,16px) clamp(12px,2cqw,28px);background:#16161cf2;border:2px solid var(--gold);box-shadow:0 0 28px #d2a85a55}
+.go{display:flex;align-items:center;justify-content:space-between;gap:clamp(8px,2cqw,28px);width:100%}
+.go-text{display:flex;flex-direction:column;gap:clamp(2px,.5cqw,6px);min-width:0}
+.go-text p{margin:0;font-size:clamp(10px,1.15cqw,14px)}
+.go-actions{display:flex;gap:8px;flex:none;align-items:center}
+.game-ui.gameover .eyebrow{font-size:clamp(10px,1.1cqw,14px);letter-spacing:.3em}
+.game-ui.gameover .title{margin:0;font-size:clamp(18px,3cqw,38px)!important;line-height:1.1}
+.game-ui.gameover .title.win{color:#ffe08a}.game-ui.gameover .title.lose{color:#ff9a8a}

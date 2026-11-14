@@ -1,20 +1,21 @@
 // Host-side match controller. The Host is the only place rules run: it validates every claim, applies combat,
 // and broadcasts authoritative results. Time is passed in (`now`, ms) so the whole thing is testable without timers.
 // Player 0 is the Host, player 1 the Guest.
-import { TIMING, CLUB_MIN_MS_PER_STAR } from './config.js';
+import { TIMING, CLUB_MIN_MS_PER_STAR, WRONG_LOCK_MS } from './config.js';
 import { generateBoard } from './board.js';
-import { checkAnswer } from './answers.js';
+import { checkAnswer, normalize } from './answers.js';
 import { newCombat, applyClaim, clearClub, resetRound } from './combat.js';
 
-export const PHASE = { WAITING: 'WAITING', READY: 'READY', MEMORIZING: 'MEMORIZING', RECALLING: 'RECALLING',
+export const PHASE = { WAITING: 'WAITING', READY: 'READY', COUNTDOWN: 'COUNTDOWN', MEMORIZING: 'MEMORIZING', RECALLING: 'RECALLING',
   ROUND_END: 'ROUND_END', NEXT_ROUND: 'NEXT_ROUND', MATCH_END: 'MATCH_END' };
-const REVEAL = new Set([PHASE.READY, PHASE.MEMORIZING, PHASE.ROUND_END, PHASE.MATCH_END]);
+const REVEAL = new Set([PHASE.MEMORIZING, PHASE.ROUND_END, PHASE.MATCH_END]);
 const OWNER = ['player1', 'player2'];
 
 /** emit(message, to) is called with to = 'all' | 0 | 1. The caller delivers it (locally for the Host, over P2P for the Guest). */
 export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>> 0 }) {
   const M = { phase: PHASE.WAITING, roundId: 0, round: 0, seq: 0, board: null, combat: newCombat(),
-    ready: [false, false], connected: [false, false], deadline: 0, handled: new Map(), endReason: null, summary: null };
+    ready: [false, false], connected: [false, false], deadline: 0, handled: new Map(), endReason: null, endBy: null, summary: null,
+    locks: new Map() };                                  // `${who}:${coordinate}` → time the cell unlocks for that player
 
   const raw = (type, payload, to) => emit(structuredClone({ ...payload, type, seq: M.seq, roundId: M.roundId }), to);   // envelope fields always win
   /** A broadcast: takes the next sequence number, so every client sees an unbroken series. */
@@ -29,7 +30,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
     const open = REVEAL.has(M.phase);
     return {
       phase: M.phase, roundId: M.roundId, round: M.round, seq: M.seq, deadline: M.deadline, combat: M.combat,
-      ready: [...M.ready], winner: M.combat.winner, endReason: M.endReason, summary: M.summary, you: who,
+      ready: [...M.ready], winner: M.combat.winner, endReason: M.endReason, endBy: M.endBy, summary: M.summary, you: who,
       board: M.board && { runes: M.board.runes.map((r) => (open || r.claimedBy
         ? { ...r } : { id: r.id, coordinate: r.coordinate, type: r.type, claimedBy: r.claimedBy })) },
     };
@@ -37,7 +38,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
   const phaseChanged = () => sendEach('PHASE_CHANGED', (who) => ({ snapshot: view(who) }));
 
   function startRound(now) {
-    M.roundId++; M.round++; M.handled.clear(); M.summary = null;
+    M.roundId++; M.round++; M.handled.clear(); M.locks.clear(); M.summary = null;
     M.board = generateBoard(seedFn()); M.combat = resetRound(M.combat); M.ready = [false, false];
     M.phase = PHASE.READY; M.deadline = now + TIMING.readyTimeoutSeconds * 1000;
     phaseChanged();
@@ -66,12 +67,19 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
     ready(who, roundId, now) {
       if (roundId !== M.roundId || M.phase !== PHASE.READY) return;
       M.ready[who] = true;
-      if (M.ready[0] && M.ready[1]) { M.phase = PHASE.MEMORIZING; M.deadline = now + TIMING.memorizeSeconds * 1000; phaseChanged(); }
+      if (!(M.ready[0] && M.ready[1])) return;
+      if (M.round === 1 && TIMING.startCountdownSeconds > 0) {   // a match opens with a short countdown; later rounds go straight in
+        M.phase = PHASE.COUNTDOWN; M.deadline = now + TIMING.startCountdownSeconds * 1000;
+      } else { M.phase = PHASE.MEMORIZING; M.deadline = now + TIMING.memorizeSeconds * 1000; }
+      phaseChanged();
     },
 
     /** Drive time-based transitions. Call on an interval. */
     tick(now) {
       if (M.phase === PHASE.READY && now >= M.deadline) return endMatch('ready-timeout');
+      if (M.phase === PHASE.COUNTDOWN && now >= M.deadline) {
+        M.phase = PHASE.MEMORIZING; M.deadline = now + TIMING.memorizeSeconds * 1000; phaseChanged(); return;
+      }
       if (M.phase === PHASE.MEMORIZING && now >= M.deadline) {
         M.phase = PHASE.RECALLING; M.deadline = now + TIMING.recallSeconds * 1000; phaseChanged();
       } else if (M.phase === PHASE.RECALLING) {
@@ -94,7 +102,15 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
       const rune = M.board.runes.find((r) => r.coordinate === coordinate);
       if (!rune) return rejectOnce('empty');
       if (rune.claimedBy) return rejectOnce('taken');
-      if (!checkAnswer(rune, answer)) return rejectOnce('wrong');
+      const lockKey = `${who}:${coordinate}`;
+      if ((M.locks.get(lockKey) || 0) > now) return rejectOnce('locked');
+      if (!checkAnswer(rune, answer)) {
+        // Answers are checked as the player types. Shorter than the answer: keep typing, nothing happens.
+        // Full length (or longer) and wrong: a real miss, and the cell is locked for this player for a moment.
+        if (normalize(rune.type, answer).length < normalize(rune.type, rune.value).length) return rejectOnce('partial');
+        M.locks.set(lockKey, now + WRONG_LOCK_MS);
+        return rejectOnce('wrong');
+      }
 
       rune.claimedBy = OWNER[who];
       const { state, events } = applyClaim(M.combat, who, rune);
@@ -114,6 +130,13 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
       if (M.combat.winner != null) endMatch('ko');
       else if (!M.board.runes.some((r) => !r.claimedBy)) endRound(now, 'cleared');
       return done({ ok: true, runeId: rune.id });
+    },
+
+    /** A player gives up. Allowed any time the match is running; the other player wins. */
+    surrender(who) {
+      if (M.phase === PHASE.WAITING || M.phase === PHASE.MATCH_END) return { ok: false };
+      M.combat = { ...M.combat, winner: 1 - who }; M.endBy = who;
+      endMatch('surrender'); return { ok: true };
     },
 
     /** The affected player says their constellation is finished. Host only trusts it if it is plausible. */

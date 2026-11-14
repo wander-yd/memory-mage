@@ -5,7 +5,7 @@ export const newClient = () => ({ phase: 'WAITING', roundId: 0, round: 0, seq: 0
   winner: null, endReason: null, summary: null, ready: [false, false], challenge: null, needsSnapshot: false, you: 0 });
 
 const fromSnapshot = (c, s, seq) => ({ ...c, you: s.you, phase: s.phase, roundId: s.roundId, round: s.round, deadline: s.deadline, combat: s.combat,
-  board: s.board, winner: s.winner, endReason: s.endReason, summary: s.summary, ready: s.ready, seq,
+  board: s.board, winner: s.winner, endReason: s.endReason, endBy: s.endBy, summary: s.summary, ready: s.ready, seq,
   challenge: (() => { const k = s.combat.players[s.you]?.club; return k ? { id: k.id, stars: k.stars, seed: k.seed, target: s.you } : null; })(),
   needsSnapshot: false });
 

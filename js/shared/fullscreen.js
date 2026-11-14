@@ -1,6 +1,6 @@
 // Full-screen toggle for the stage. Uses the browser's real full screen where it exists;
 // iPhone Safari has none for page elements, so there the box is pinned over the whole window instead.
-export function mountFullscreen(box, button) {
+export function mountFullscreen(box, button, { key = true } = {}) {
   if (!box || !button) return;
   mountStageFit(box);
   const req = box.requestFullscreen || box.webkitRequestFullscreen;
@@ -19,7 +19,7 @@ export function mountFullscreen(box, button) {
   document.addEventListener('fullscreenchange', sync); document.addEventListener('webkitfullscreenchange', sync);
   document.addEventListener('keydown', (e) => {
     if ((e.target.matches && e.target.matches('input,textarea,select')) || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggle(); }
+    if (key && (e.key === 'f' || e.key === 'F')) { e.preventDefault(); toggle(); }
     if (e.key === 'Escape' && box.classList.contains('pseudo-fs')) pseudo(false);
   });
   window.addEventListener('resize', () => { const on = isOn(); if (button.getAttribute('aria-pressed') !== String(on)) sync(); });

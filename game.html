@@ -25,7 +25,7 @@
     <div class="rune-layer" id="runeLayer"></div>
     <div class="stage-tools">
       <button type="button" id="menuBtn" aria-haspopup="dialog" aria-controls="gameMenu" aria-expanded="false">菜单</button>
-      <button type="button" class="fsbtn" id="fsBtn" title="全屏（F）">全屏</button>
+      <button type="button" class="fsbtn" id="fsBtn" title="全屏">全屏</button>
     </div>
     <div class="game-ui" id="gameUi">
       <section class="panel duel-panel" id="view" aria-live="polite" aria-label="当前游戏步骤"></section>
@@ -36,6 +36,7 @@
         <p class="muted small" id="menuInfo">双人联机 · 房主是红法师，客人是蓝法师。计时不会因为打开菜单而暂停。</p>
         <div class="row">
           <button type="button" id="restart">重新开始</button>
+          <button type="button" id="surrender" disabled>投降</button>
           <button type="button" id="leave">离开房间</button>
           <button type="button" id="animBtn" aria-pressed="true">场景动画</button>
           <label class="c" for="scenePick">场景<select id="scenePick" style="width:auto"></select></label>
@@ -43,8 +44,8 @@
   <details class="panel">
     <summary><h2 style="display:inline">规则</h2></summary>
     <div class="rules">
-      <p>每回合有一块 7×7 的符文板，25 个格子里有符文，其余 24 格是空的。双方看到<b>完全相同</b>的板：先一起<b>记忆 15 秒</b>，然后内容消失，进入<b>回忆 15 秒</b>。</p>
-      <p>回忆时，把鼠标移到有符文的格子上，直接打字，按 <b>Enter</b> 提交。答对就认领这个符文，效果<b>立刻</b>生效，并且对方再也不能认领它。答错不扣分，可以再试。</p>
+      <p>比赛开始前先倒数 5 秒。每回合有一块 7×7 的符文板，25 个格子里有符文，其余 24 格是空的。双方看到<b>完全相同</b>的板：先一起<b>记忆 15 秒</b>，然后内容消失，进入<b>回忆 15 秒</b>。</p>
+      <p>回忆时，把鼠标移到有符文的格子上直接打字，<b>不用按 Enter</b>：一打对就认领这个符文，效果<b>立刻</b>生效，对方再也不能认领它。打满长度还不对，输入会清空，这个格子对你锁住 1.5 秒。Backspace 删一个字，Delete 全部清空。</p>
       <ul>
         <li><b>单词</b>：攻击对手，单词越长伤害越高（每个字母 2 点）。</li>
         <li><b>数字</b>（0–9 的个位数）：每个获得 3 点护盾。护盾先于生命值挡伤害，会一直保留。</li>

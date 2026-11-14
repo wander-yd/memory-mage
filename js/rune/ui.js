@@ -1,6 +1,6 @@
 // In-game rune UI: the floating 7×7 board, hover-and-type input, clock, toasts, buff chips and the constellation puzzle.
 // Pure DOM, no frameworks. Nothing here knows about networking: main.js feeds it state and handles what it reports.
-import { GRID } from './config.js';
+import { GRID, WRONG_LOCK_MS } from './config.js';
 import { allCoordinates } from './board.js';
 import { makeConstellation, createProgress, FIELD } from './constellation.js';
 
@@ -10,13 +10,13 @@ const el = (html) => { const t = document.createElement('template'); t.innerHTML
 
 /** What a rune looks like face-up. Poker cards show a suit symbol; you still type the suit's first letter (7H). */
 function face(r) {
-  if (r.type !== 'poker') return { text: r.value, html: null };
+  if (r.type !== 'poker') return { text: r.value.toUpperCase(), html: null };
   const rank = r.value.slice(0, -1), suit = r.value.slice(-1);
   return { text: rank + SUIT[suit], html: `${rank}<i class="s${suit}">${SUIT[suit]}</i>` };
 }
-const fontFor = (n) => (n <= 4 ? 28 : n <= 6 ? 24 : n <= 7 ? 21 : n <= 8 ? 19 : 17);
+const fontFor = (n) => (n <= 4 ? 27 : n <= 5 ? 23 : n <= 6 ? 20 : n <= 7 ? 17 : n <= 8 ? 15 : 13);   // capitals are wide
 
-export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMenuOpen = () => false }) {
+export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuOpen = () => false }) {
   const cols = GRID.cols, rows = Array.from({ length: GRID.rows }, (_, i) => i + 1);
   root.innerHTML = `
     <div class="rune-clock" aria-live="off"><span class="lab"></span><span class="t"></span></div>
@@ -27,6 +27,7 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
       <div class="cells"></div>
     </div>
     <div class="rune-toast" role="status" aria-live="polite"></div>
+    <div class="rune-count" hidden aria-live="assertive"><b></b><span>比赛即将开始</span></div>
     <div class="constellation" hidden role="dialog" aria-label="星座封印"><div class="ct"></div><svg viewBox="0 0 ${FIELD.w} ${FIELD.h}" preserveAspectRatio="xMidYMid meet"></svg></div>`;
   const $ = (s) => root.querySelector(s);
   const grid = $('.cells'), clock = $('.rune-clock'), toastEl = $('.rune-toast'), cs = $('.constellation'), svg = cs.querySelector('svg');
@@ -44,7 +45,8 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
     grid.append(cell); cells.set(coord, cell);
   }
 
-  const S = { sel: null, buf: '', phase: 'WAITING', blocked: false, runes: new Map(), pending: new Set(), hover: null };
+  const S = { sel: null, buf: '', phase: 'WAITING', blocked: false, runes: new Map(), pending: new Set(), hover: null, locks: new Map() };
+  const locked = (coord) => (S.locks.get(coord) || 0) > Date.now();
   const selectable = (coord) => { const r = S.runes.get(coord); return !!r && !r.claimedBy && !S.pending.has(coord); };
 
   function paintCell(coord) {
@@ -53,7 +55,7 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
     const state = !r ? 'empty' : r.claimedBy ? 'claimed' : r.value !== undefined ? 'shown' : 'hidden';
     cell.dataset.state = state; cell.dataset.type = r ? r.type : '';
     cell.dataset.owner = r && r.claimedBy ? (r.claimedBy === 'player1' ? '0' : '1') : '';
-    cell.classList.toggle('sel', sel); cell.classList.toggle('pending', S.pending.has(coord));
+    cell.classList.toggle('sel', sel); cell.classList.toggle('pending', S.pending.has(coord)); cell.classList.toggle('locked', locked(coord));
     let label = `${coord}，空格`;
     if (r) label = `${coord}，${TYPE_NAME[r.type]}符文${r.claimedBy ? '，已被认领' : state === 'hidden' ? '，内容已隐藏' : ''}`;
     cell.setAttribute('aria-label', label);
@@ -76,19 +78,21 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
   grid.addEventListener('pointerleave', () => { S.hover = null; select(null); });
   grid.addEventListener('pointerdown', (e) => { const c = e.target.closest('.cell'); if (c) select(c.dataset.c); });   // touch: tap to select
 
-  /** Typing goes straight to the hovered cell. Only this player's own screen ever sees it, and only Enter sends anything. */
+  /** Typing goes straight to the hovered cell, in capitals. Only this player's screen ever shows it.
+   *  Every change is sent to the Host, which claims the rune as soon as the text is right: no Enter needed. */
   document.addEventListener('keydown', (e) => {
     if (!S.sel || !canAct() || isMenuOpen() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     const coord = S.sel;
-    if (e.key === 'Enter') {
-      e.preventDefault(); if (!S.buf.trim()) return;
-      const answer = S.buf; S.buf = ''; S.pending.add(coord); paintCell(coord); onSubmit(coord, answer);
-    } else if (e.key === 'Backspace') { e.preventDefault(); S.buf = S.buf.slice(0, -1); paintCell(coord); }
-    else if (e.key === 'Escape') { e.preventDefault(); S.buf = ''; paintCell(coord); }
-    else if (e.key.length === 1) {
-      e.preventDefault();                                     // also swallows ' and / (quick-find) and Space (page scroll)
-      if (/[A-Za-z0-9]/.test(e.key) && S.buf.length < 12) { S.buf += e.key; paintCell(coord); }
-    }
+    if (e.key === 'Escape') return;                           // left alone: Esc exits full screen and closes the menu
+    e.preventDefault();                                       // also swallows ' and / (quick-find), Space (scroll), Enter
+    if (locked(coord)) return;
+    let next = S.buf;
+    if (e.key === 'Backspace') next = S.buf.slice(0, -1);
+    else if (e.key === 'Delete') next = '';
+    else if (e.key.length === 1 && /[A-Za-z0-9]/.test(e.key) && S.buf.length < 12) next = S.buf + e.key.toUpperCase();
+    if (next === S.buf) return;
+    S.buf = next; paintCell(coord);
+    if (next && e.key !== 'Backspace' && e.key !== 'Delete') onType(coord, next);   // only growing text can become right
   }, true);
 
   const api = {
@@ -102,12 +106,20 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
       if (S.sel && (!canAct() || !selectable(S.sel))) select(null);
       if (!S.sel && S.hover && canAct()) select(S.hover);
     },
-    /** The Host answered a claim we sent. */
+    /** The Host answered what we typed. 'partial' means keep typing; 'wrong' clears the text and locks the cell briefly. */
     claimResult(coord, ok, reason) {
-      S.pending.delete(coord);
-      const cell = cells.get(coord); paintCell(coord);
-      if (!ok) { cell.classList.remove('bad'); void cell.offsetWidth; cell.classList.add('bad'); setTimeout(() => cell.classList.remove('bad'), 600); }
+      if (ok || reason === 'partial') return;
+      const cell = cells.get(coord);
+      if (reason === 'wrong') {
+        S.locks.set(coord, Date.now() + WRONG_LOCK_MS);
+        if (S.sel === coord) S.buf = '';
+        setTimeout(() => paintCell(coord), WRONG_LOCK_MS + 20);
+      }
+      paintCell(coord);
+      cell.classList.remove('bad'); void cell.offsetWidth; cell.classList.add('bad'); setTimeout(() => cell.classList.remove('bad'), 600);
     },
+    /** Big centred number before a match starts (null hides it). */
+    setCountdown(n) { const c = $('.rune-count'); c.hidden = n == null; if (n != null) c.querySelector('b').textContent = n; },
     setClock(label, seconds, low) {
       clock.hidden = seconds == null; if (seconds == null) return;
       clock.querySelector('.lab').textContent = label; clock.querySelector('.t').textContent = seconds + 's'; clock.classList.toggle('low', !!low);
@@ -126,6 +138,8 @@ export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMen
     },
     setStill(still) { root.classList.toggle('still', still); },
     show(visible) { grid.parentElement.hidden = !visible; if (!visible) cs.hidden = true; },
+    /** New round or match: forget per-cell locks and typing. */
+    clearInput() { S.locks.clear(); S.buf = ''; S.sel = null; },
 
     /** Show (or clear) the constellation puzzle for the local player. Safe to call on every state change. */
     showConstellation(challenge) {

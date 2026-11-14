@@ -1,7 +1,9 @@
 // Rune battle tunables. Everything a designer might want to tweak lives here; logic modules read it, never hard-code it.
 
 export const GRID = { cols: 'ABCDEFG'.split(''), rows: 7, occupied: 25 };
-export const TIMING = { memorizeSeconds: 15, recallSeconds: 15, roundEndSeconds: 4, readyTimeoutSeconds: 20 };
+export const TIMING = { startCountdownSeconds: 5, memorizeSeconds: 15, recallSeconds: 15, roundEndSeconds: 4, readyTimeoutSeconds: 20 };
+/** After a full-length wrong guess, that cell is locked for that player this long (stops cycling through 0–9). */
+export const WRONG_LOCK_MS = 1500;
 export const CLUB_MIN_MS_PER_STAR = 100;     // Host rejects a constellation 'done' that arrives impossibly fast
 export const VITALS = { startHp: 100, maxHp: 100 };
 

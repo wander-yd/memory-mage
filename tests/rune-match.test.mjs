@@ -15,7 +15,7 @@ function harness({ seed = 5 } = {}) {
   } });
   const api = { m, clients, played, log, deliver,
     now: () => t, advance: (ms) => { t += ms; m.tick(t); },
-    startRecall() { m.join(0, t); m.join(1, t); const r = m.state.roundId; m.ready(0, r, t); m.ready(1, r, t); api.advance(TIMING.memorizeSeconds * 1000); },
+    startRecall() { m.join(0, t); m.join(1, t); const r = m.state.roundId; m.ready(0, r, t); m.ready(1, r, t); api.advance(TIMING.startCountdownSeconds * 1000); api.advance(TIMING.memorizeSeconds * 1000); },
     rune: (type, pred = () => true) => m.state.board.runes.find((r) => r.type === type && !r.claimedBy && pred(r)),
     claim(who, r, extra = {}) { return m.claim({ who, roundId: m.state.roundId, claimId: extra.claimId ?? `c${Math.random()}`, coordinate: r.coordinate, answer: r.value, ...extra }, t); } };
   return api;
@@ -28,17 +28,23 @@ test('lifecycle: WAITING → READY → MEMORIZING → RECALLING; claims blocked 
   h.m.join(1, h.now()); assert.equal(h.m.state.phase, PHASE.READY);
   const r = h.m.state.roundId;
   h.m.ready(0, r, h.now()); assert.equal(h.m.state.phase, PHASE.READY);
-  h.m.ready(1, r, h.now()); assert.equal(h.m.state.phase, PHASE.MEMORIZING);
+  h.m.ready(1, r, h.now()); assert.equal(h.m.state.phase, PHASE.COUNTDOWN);
   const w = h.rune('word');
+  assert.equal(h.claim(0, w).reason, 'phase', 'no claims during the countdown');
+  assert.ok(h.clients[1].board.runes.every((r) => !('value' in r)), 'board hidden during the countdown');
+  h.advance(TIMING.startCountdownSeconds * 1000 - 1); assert.equal(h.m.state.phase, PHASE.COUNTDOWN);
+  h.advance(1); assert.equal(h.m.state.phase, PHASE.MEMORIZING);
+  assert.ok(h.clients[1].board.runes.every((r) => 'value' in r), 'answers arrive when memorizing starts');
   assert.equal(h.claim(0, w).reason, 'too-early');
   h.advance(TIMING.memorizeSeconds * 1000 - 1); assert.equal(h.m.state.phase, PHASE.MEMORIZING);
   h.advance(1); assert.equal(h.m.state.phase, PHASE.RECALLING);
 });
 test('both clients got the same board; guest has no values during recall', () => {
   const h = harness(); h.m.join(0, 0); h.m.join(1, 0);
+  h.m.ready(0, 1, 0); h.m.ready(1, 1, 0); h.advance(TIMING.startCountdownSeconds * 1000);
   assert.deepEqual(h.clients[0].board, h.clients[1].board);
   assert.ok(h.clients[1].board.runes.every((r) => 'value' in r));
-  h.m.ready(0, 1, 0); h.m.ready(1, 1, 0); h.advance(TIMING.memorizeSeconds * 1000);
+  h.advance(TIMING.memorizeSeconds * 1000);
   assert.equal(h.clients[1].phase, PHASE.RECALLING);
   assert.ok(h.clients[1].board.runes.every((r) => !('value' in r)), 'answers withheld from the Guest during recall');
   assert.ok(h.clients[0].board.runes.every((r) => !('value' in r)));
@@ -46,8 +52,9 @@ test('both clients got the same board; guest has no values during recall', () =>
 test('correct claim wins; wrong, repeated, empty are rejected', () => {
   const h = harness(); h.startRecall();
   const w = h.rune('word');
-  assert.equal(h.m.claim({ who: 0, roundId: 1, claimId: 'a', coordinate: w.coordinate, answer: 'nope' }, h.now()).reason, 'wrong');
+  assert.equal(h.m.claim({ who: 0, roundId: 1, claimId: 'a', coordinate: w.coordinate, answer: 'zzzzzzzzzzzz' }, h.now()).reason, 'wrong');
   assert.equal(w.claimedBy, null);
+  h.advance(1500);                                                       // wait out the wrong-guess lock
   assert.ok(h.claim(0, w, { answer: `  ${w.value.toUpperCase()} ` }).ok);
   assert.equal(w.claimedBy, 'player1');
   assert.equal(h.claim(1, w).reason, 'taken');
@@ -175,6 +182,7 @@ test('rejections, phase changes and resyncs never make a healthy client think it
   assert.equal(h.clients[0].needsSnapshot, false); assert.equal(h.clients[1].needsSnapshot, false);
   h.advance(TIMING.recallSeconds * 1000); h.advance(TIMING.roundEndSeconds * 1000);                       // two phase changes
   h.m.ready(0, 2, h.now()); h.m.ready(1, 2, h.now());
+  assert.equal(h.m.state.phase, PHASE.MEMORIZING, 'no countdown from round 2 on');
   const w2 = h.rune('word'); h.advance(TIMING.memorizeSeconds * 1000); h.claim(0, w2);
   assert.equal(h.clients[0].needsSnapshot, false); assert.equal(h.clients[1].needsSnapshot, false);
   assert.equal(h.clients[0].seq, h.clients[1].seq); assert.equal(h.clients[0].seq, h.m.state.seq);
@@ -189,4 +197,30 @@ test('a claim marks the rune as claimed (with its answer) on both clients', () =
     assert.equal(r.claimedBy, 'player1'); assert.equal(r.value, w.value);
   }
   assert.ok(h.log.some((l) => l.msg.type === 'CLAIM_ACCEPTED'));
+});
+
+test('typing check: shorter is silent, full-length wrong locks the cell for that player only', () => {
+  const h = harness({ seed: 8 }); h.startRecall();
+  const w = h.rune('word'), n = h.rune('number');
+  const try_ = (who, r, answer) => h.m.claim({ who, roundId: h.m.state.roundId, claimId: `k${Math.random()}`, coordinate: r.coordinate, answer }, h.now());
+  assert.equal(try_(0, w, w.value.slice(0, 2)).reason, 'partial');
+  assert.ok(try_(0, w, w.value.slice(0, 2).toUpperCase() + w.value.slice(2)).ok, 'completing the word claims it, any case');
+  const wrongDigit = String((Number(n.value) + 1) % 10);
+  assert.equal(try_(1, n, wrongDigit).reason, 'wrong');
+  assert.equal(try_(1, n, n.value).reason, 'locked', 'even the right answer waits out the lock');
+  h.advance(1499); assert.equal(try_(1, n, n.value).reason, 'locked');
+  h.advance(1); assert.ok(try_(1, n, n.value).ok);
+  const n2 = h.rune('number');
+  assert.equal(try_(1, n2, String((Number(n2.value) + 1) % 10)).reason, 'wrong');
+  assert.ok(try_(0, n2, n2.value).ok, 'a lock never blocks the other player');
+});
+test('surrender ends the match for both, the other player wins; not allowed once ended', () => {
+  const h = harness(); h.startRecall();
+  assert.ok(h.m.surrender(1).ok);
+  assert.equal(h.m.state.phase, PHASE.MATCH_END);
+  for (const c of h.clients) { assert.equal(c.phase, PHASE.MATCH_END); assert.equal(c.winner, 0); assert.equal(c.endReason, 'surrender'); assert.equal(c.endBy, 1); }
+  assert.equal(h.m.surrender(0).ok, false);
+  const m = harness(); assert.equal(m.m.surrender(0).ok, false, 'nothing to surrender before the match starts');
+  m.m.join(0, 0); m.m.join(1, 0); assert.ok(m.m.surrender(0).ok, 'allowed while waiting for ready');
+  assert.equal(m.clients[1].winner, 1);
 });
