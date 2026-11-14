@@ -10,9 +10,19 @@ export const SUDDEN_DEATH = { round: 15, winCount: 13, idleSeconds: 10 };
 export const CLUB_MIN_MS_PER_STAR = 100;     // Host rejects a constellation 'done' that arrives impossibly fast
 export const VITALS = { startHp: 100, maxHp: 100 };
 
-/** Relative share of each rune type on a board. Quotas are computed from these (largest remainder), not rolled per cell. */
-export const TYPE_WEIGHTS = { word: 9, number: 6, poker: 10 };
-/** Poker suits are dealt evenly, so no suit dominates a board. */
+/** How many runes of each type a board holds, by round. Counts are exact (not rolled per cell) and each row adds up to 25.
+ *  Poker cards ramp up: one more each round until the last row, which applies to every later round. */
+export const BOARD_MIX = [
+  { word: 13, number: 8, poker: 4 },   // round 1
+  { word: 12, number: 8, poker: 5 },   // round 2
+  { word: 12, number: 7, poker: 6 },   // round 3
+  { word: 11, number: 7, poker: 7 },   // round 4
+  { word: 11, number: 6, poker: 8 },   // round 5 and later
+];
+export const mixForRound = (round) => BOARD_MIX[Math.min(Math.max(1, round), BOARD_MIX.length) - 1];
+/** Kept for anything that wants a single overall ratio. */
+export const TYPE_WEIGHTS = BOARD_MIX[BOARD_MIX.length - 1];
+/** Inside poker: suits are dealt in turn from a shuffled order (equal share), ranks 2–A are equally likely. */
 export const SUITS = [
   { id: 'H', name: 'Hearts' }, { id: 'D', name: 'Diamonds' }, { id: 'S', name: 'Spades' }, { id: 'C', name: 'Clubs' },
 ];

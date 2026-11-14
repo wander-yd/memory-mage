@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateBoard, allCoordinates, typeQuotas, redact } from '../js/rune/board.js';
 import { checkAnswer } from '../js/rune/answers.js';
-import { GRID, RANK_VALUE } from '../js/rune/config.js';
+import { GRID, RANK_VALUE, BOARD_MIX } from '../js/rune/config.js';
 
 test('grid has 49 unique coordinates', () => {
   const c = allCoordinates();
@@ -24,20 +24,30 @@ test('same seed gives identical boards, different seeds differ', () => {
   assert.deepEqual(generateBoard(42), generateBoard(42));
   assert.notDeepEqual(generateBoard(42).runes.map((r) => r.coordinate), generateBoard(43).runes.map((r) => r.coordinate));
 });
-test('mix is fixed by quotas and every category appears', () => {
-  assert.deepEqual(typeQuotas(25), { word: 9, number: 6, poker: 10 });
-  for (let seed = 1; seed <= 100; seed++) {
-    const counts = {};
-    generateBoard(seed).runes.forEach((r) => { counts[r.type] = (counts[r.type] || 0) + 1; });
-    assert.deepEqual(counts, { word: 9, number: 6, poker: 10 });
+test('mix follows the per-round table: poker ramps 4 → 8, rows add up to 25', () => {
+  BOARD_MIX.forEach((m) => assert.equal(m.word + m.number + m.poker, 25));
+  const want = { 1: [13, 8, 4], 2: [12, 8, 5], 3: [12, 7, 6], 4: [11, 7, 7], 5: [11, 6, 8], 9: [11, 6, 8], 15: [11, 6, 8] };
+  for (const [round, [word, number, poker]] of Object.entries(want)) for (let seed = 1; seed <= 40; seed++) {
+    const counts = { word: 0, number: 0, poker: 0 };
+    generateBoard(seed, +round).runes.forEach((r) => { counts[r.type]++; });
+    assert.deepEqual(counts, { word, number, poker }, `round ${round}`);
   }
+});
+test('suits stay even and ranks stay uniform over many boards', () => {
+  const suit = {}, rank = {};
+  for (let seed = 1; seed <= 2000; seed++) generateBoard(seed, 5).runes.filter((r) => r.type === 'poker').forEach((r) => {
+    suit[r.value.slice(-1)] = (suit[r.value.slice(-1)] || 0) + 1; rank[r.value.slice(0, -1)] = (rank[r.value.slice(0, -1)] || 0) + 1;
+  });
+  Object.values(suit).forEach((n) => assert.equal(n, 4000, 'each suit exactly 2 of 8 cards'));
+  const avg = 16000 / 13; Object.values(rank).forEach((n) => assert.ok(Math.abs(n - avg) / avg < 0.1, 'rank within 10% of even: ' + n));
+  assert.equal(Object.keys(rank).length, 13);
 });
 test('poker cards are unique, well formed, and all four suits appear', () => {
   for (let seed = 1; seed <= 100; seed++) {
     const cards = generateBoard(seed).runes.filter((r) => r.type === 'poker').map((r) => r.value);
     assert.equal(new Set(cards).size, cards.length);
     cards.forEach((c) => assert.ok(c.slice(0, -1) in RANK_VALUE && 'HDSC'.includes(c.slice(-1)), c));
-    assert.equal(new Set(cards.map((c) => c.slice(-1))).size, 4);
+    assert.equal(new Set(cards.map((c) => c.slice(-1))).size, 4, 'all four suits appear (4+ cards)');
   }
 });
 test('numbers are digit strings, words are lowercase letters and unique', () => {

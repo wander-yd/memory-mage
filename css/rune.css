@@ -50,6 +50,8 @@
 .rune-board.blocked .cell{opacity:.4}
 .cell.locked .rune{filter:grayscale(.7) brightness(.7)}
 .cell.locked.sel::before{border-color:#ff8a7a;box-shadow:none}
+.rune-net{position:absolute;left:50%;top:calc(724*var(--u));transform:translateX(-50%);z-index:8;font:600 calc(20*var(--u))/1.2 var(--hud);padding:calc(6*var(--u)) calc(18*var(--u));border-radius:99px;background:#3a1d14f0;border:calc(1.5*var(--u)) solid #ff9a6a;color:#ffd2b8;white-space:nowrap;animation:rnet 1.2s ease-in-out infinite}
+@keyframes rnet{50%{opacity:.8}}
 .rune-count{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(10*var(--u));pointer-events:none}
 .rune-count b{font:700 calc(220*var(--u))/1 var(--hud);color:#ffe08a;text-shadow:0 0 calc(40*var(--u)) #ffb84a,0 calc(6*var(--u)) 0 #000;animation:rcount 1s ease-out infinite}
 .rune-count span{font:600 calc(30*var(--u))/1 var(--hud);letter-spacing:.2em;color:#f1ead9;text-shadow:0 2px 6px #000}

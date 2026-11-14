@@ -54,7 +54,9 @@ export function withHeartbeat(link, { intervalMs = 2000, timeoutMs = 20000, extr
   link.onClose(() => stop());
   return {
     send: (o) => link.send(o), close: (r) => link.close(r), onClose: (fn) => link.onClose(fn),
-    get closed() { return link.closed; }, get reason() { return link.reason; }, timeoutMs,                    // a getter, so it stays live
+    get closed() { return link.closed; }, get reason() { return link.reason; }, timeoutMs,
+    /** How long since anything at all arrived from the other side. */
+    get quietMs() { return Date.now() - last; },                    // a getter, so it stays live
     onMessage(fn) { link.onMessage((m) => { last = Date.now(); fn(m, !!(m && m.t === 'PING')); }); },
   };
 

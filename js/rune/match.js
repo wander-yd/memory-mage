@@ -48,7 +48,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
 
   function startRound(now) {
     M.roundId++; M.round++; M.handled.clear(); M.locks.clear(); M.summary = null;
-    M.board = generateBoard(seedFn()); M.combat = resetRound(M.combat); M.ready = [false, false];
+    M.board = generateBoard(seedFn(), M.round); M.combat = resetRound(M.combat); M.ready = [false, false];
     M.phase = PHASE.READY; M.deadline = now + TIMING.readyTimeoutSeconds * 1000;
     phaseChanged();
   }

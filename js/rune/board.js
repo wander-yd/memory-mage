@@ -1,5 +1,5 @@
-// Rune board generation. Pure: the Host calls generateBoard(seed) and sends the result to the Guest.
-import { GRID, TYPE_WEIGHTS, SUITS, RANKS, NUMBERS, WORDS } from './config.js';
+// Rune board generation. Pure: the Host calls generateBoard(seed, round) and sends the result to the Guest.
+import { GRID, TYPE_WEIGHTS, SUITS, RANKS, NUMBERS, WORDS, mixForRound } from './config.js';
 import { mulberry32, shuffle, randInt } from './rng.js';
 
 export const allCoordinates = () => GRID.cols.flatMap((c) => Array.from({ length: GRID.rows }, (_, r) => `${c}${r + 1}`));
@@ -43,8 +43,8 @@ function makeNumbers(n, rng) {
 function makeCards(n, rng) {
   // Suits are dealt round-robin from a shuffled order; every card on a board is unique.
   const suits = shuffle(SUITS.map((s) => s.id), rng), seen = new Set(), out = [];
-  for (let i = 0; out.length < n; i++) {
-    const card = `${RANKS[Math.floor(rng() * RANKS.length)]}${suits[i % suits.length]}`;
+  while (out.length < n) {                                  // the suit only moves on once a card is accepted, so suits stay even
+    const card = `${RANKS[Math.floor(rng() * RANKS.length)]}${suits[out.length % suits.length]}`;
     if (!seen.has(card)) { seen.add(card); out.push(card); }
   }
   return out;
@@ -55,9 +55,9 @@ function makeCards(n, rng) {
  * { id, coordinate, type, value, claimedBy } for the occupied cells only.
  * The 49-coordinate grid is allCoordinates(); coordinates missing from runes are empty.
  */
-export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0) {
+export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0, round = 1) {
   const rng = mulberry32(seed);
-  const quotas = typeQuotas(GRID.occupied);
+  const quotas = { ...mixForRound(round) };
   const values = {
     word: makeWords(quotas.word, rng), number: makeNumbers(quotas.number, rng), poker: makeCards(quotas.poker, rng),
   };

@@ -5,6 +5,7 @@ import { allCoordinates } from './board.js';
 import { makeConstellation, createProgress, FIELD, MIN_GAP } from './constellation.js';
 
 const SUIT = { H: '♥', D: '♦', S: '♠', C: '♣' };
+const NET_GIVE_UP = 20;
 const TYPE_NAME = { word: '单词', number: '数字', poker: '扑克牌' };
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 
@@ -28,6 +29,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
     </div>
     <div class="rune-toast" role="status" aria-live="polite"></div>
     <div class="rune-count" hidden aria-live="assertive"><b></b><span>比赛即将开始</span></div>
+    <div class="rune-net" hidden role="status"></div>
     <div class="constellation" hidden role="dialog" aria-label="星座封印"><div class="ct"></div><svg viewBox="0 0 ${FIELD.w} ${FIELD.h}" preserveAspectRatio="xMidYMid meet"></svg></div>`;
   const $ = (s) => root.querySelector(s);
   const grid = $('.cells'), clock = $('.rune-clock'), toastEl = $('.rune-toast'), cs = $('.constellation'), svg = cs.querySelector('svg');
@@ -118,6 +120,8 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
       paintCell(coord);
       cell.classList.remove('bad'); void cell.offsetWidth; cell.classList.add('bad'); setTimeout(() => cell.classList.remove('bad'), 600);
     },
+    /** "Opponent's connection is unstable" bar; seconds = how long they've been silent (null hides it). */
+    setNetWarning(seconds) { const n = $('.rune-net'); n.hidden = seconds == null; if (seconds != null) n.textContent = `对方连接不稳… 已等待 ${seconds} 秒（${NET_GIVE_UP} 秒没恢复就结束比赛）`; },
     /** Big centred number before a match starts (null hides it). */
     setCountdown(n) { const c = $('.rune-count'); c.hidden = n == null; if (n != null) c.querySelector('b').textContent = n; },
     setClock(label, seconds, low) {

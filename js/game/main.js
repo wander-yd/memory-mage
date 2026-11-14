@@ -191,6 +191,8 @@ function renderPanel() {
 
 /** Countdown shown inside the game. The Host's deadlines are converted to local time on the Guest. */
 function tickClock() {
+  const quiet = G.link && !G.link.closed && G.client.phase !== 'MATCH_END' ? G.link.quietMs : 0;   // 5 s of silence: warn, 20 s: give up
+  ui.setNetWarning(quiet >= 5000 ? Math.floor(quiet / 1000) : null);
   const c = G.client, left = (c.deadline ? Math.max(0, Math.ceil((localTime(c.deadline) - nowMs()) / 1000)) : null);
   ui.setCountdown(c.phase === 'COUNTDOWN' ? Math.max(1, left) : null);
   if (c.phase === 'MEMORIZING') ui.setClock('记忆', left, left <= 3);
