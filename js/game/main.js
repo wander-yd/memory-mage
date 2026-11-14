@@ -2,13 +2,13 @@
 // Rules live in js/rune/*, drawing in stage.js and js/rune/ui.js. The Host runs the match; the Guest only sends intents.
 import { createMatch } from '../rune/match.js';
 import { newClient, reduce } from '../rune/client.js';
-import { hostRoom, joinRoom, normalizeCode, withHeartbeat, makeClock } from '../rune/net.js';
+import { hostRoom, joinRoom, normalizeCode, withHeartbeat, makeClock, steadyInterval } from '../rune/net.js';
 import { mountRuneUi } from '../rune/ui.js';
 import { createBattleStage } from './stage.js';
 import { mountScenePicker } from '../shared/scenes.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
 import { mountHud } from '../scene/hud.js';
-import { VITALS, TIMING } from '../rune/config.js';
+import { VITALS, TIMING, SUDDEN_DEATH } from '../rune/config.js';
 import { $, esc } from '../shared/util.js';
 
 mountScenePicker($('scenePick'));
@@ -55,12 +55,16 @@ function showScreen(html, mode = 'interaction') {
 
 const params = new URLSearchParams(location.search);
 const isLocalhost = ['localhost', '127.0.0.1'].includes(location.hostname);
-if (isLocalhost && params.has('fast')) Object.assign(TIMING, { memorizeSeconds: 3, roundEndSeconds: 2 });   // test helper
+if (isLocalhost && params.has('fast')) Object.assign(TIMING, { memorizeSeconds: 3, roundEndSeconds: 2 });   // test helpers (localhost only)
+if (isLocalhost && params.get('recall')) TIMING.recallSeconds = Number(params.get('recall'));
+if (isLocalhost && params.get('sd')) SUDDEN_DEATH.round = Number(params.get('sd'));
 
 // ---------- state ----------
 // G.you is 0 for the Host (red mage) and 1 for the Guest (blue mage).
 const G = { role: null, you: 0, client: newClient(), match: null, link: null, room: null, clock: null,
-  readyFor: 0, fxBusy: 0, claimSeq: 0, pending: new Map(), panelKey: '', lastSnapAsk: 0, tickTimer: 0 };
+  readyFor: 0, fxBusy: 0, claimSeq: 0, pending: new Map(), panelKey: '', lastSnapAsk: 0, stopTick: null,
+  shown: null,                 // what the HUD shows while combat animations are still playing (null = the real state)
+  peerVis: 'visible', hiddenSince: null, hiddenLong: false };
 let stage = null;
 const hud = mountHud($('hud'), { deck: false });
 const nowMs = () => Date.now();
@@ -84,15 +88,18 @@ function names() {
   const you = G.you;
   hud.setName(0, you === 0 ? 'YOU · RED' : 'OPPONENT · RED'); hud.setName(1, you === 1 ? 'YOU · BLUE' : 'OPPONENT · BLUE');
 }
+/** HP, Shield and buff chips follow the animations: they change when a spell lands, never before.
+ *  G.shown holds that on-screen state while animations are queued; once they finish it is dropped and the real state shows. */
+const shownPlayers = () => G.shown || G.client.combat?.players || null;
 function syncHud() {
-  if (G.fxBusy > 0) return;                       // while an attack animation is playing, HP changes at the moment of impact
-  const c = G.client.combat;
-  [0, 1].forEach((i) => hud.setHp(i, c ? c.players[i].hp : VITALS.startHp, VITALS.maxHp));
-  hud.setRound(G.client.round ? 'ROUND ' + G.client.round : 'ROUND 1');
+  const p = shownPlayers();
+  [0, 1].forEach((i) => hud.setHp(i, p ? p[i].hp : VITALS.startHp, VITALS.maxHp));
+  hud.setRound(G.client.round ? (G.client.sudden ? '突然死亡' : 'ROUND ' + G.client.round) : 'ROUND 1');
   names();
-  if (stage && c) stage.setShields(c.players.map((p) => p.shield));
+  if (p) ui.setBadges({ players: p }, G.you);
+  if (stage && p) stage.setShields(p.map((x) => x.shield));
 }
-const onImpact = (e) => { if (e.hp) e.hp.forEach((v, i) => hud.setHp(i, v, VITALS.maxHp)); };
+const onImpact = (e) => { if (e.after) { G.shown = e.after; syncHud(); } };
 
 // ---------- claims ----------
 function submitClaim(coordinate, answer) {
@@ -120,25 +127,26 @@ function handle(msg) {
   const before = G.client;
   const { client, events } = reduce(G.client, msg);
   G.client = client;
+  // A claim's result arrives just before its animation: keep showing the old numbers until the spell lands.
+  if (msg.type === 'CLAIM_ACCEPTED' && !G.shown && before.combat) G.shown = before.combat.players;
   if (msg.type === 'CLAIM_ACCEPTED' && msg.who === G.you) {
     const coord = G.pending.get(msg.claimId); G.pending.delete(msg.claimId);
     if (coord) ui.claimResult(coord, true); ui.toast('认领成功', 'good');
   }
   for (const e of events) {
     if (!stage) { onImpact(e); continue; }
-    G.fxBusy++; stage.queueRune(e, onImpact).then(() => { G.fxBusy--; syncHud(); });
+    G.fxBusy++; stage.queueRune(e, onImpact).then(() => { if (--G.fxBusy === 0) { G.shown = null; syncHud(); } });
   }
+  if (msg.type !== 'CLAIM_ACCEPTED' && G.fxBusy === 0) G.shown = null;   // nothing playing: show the real state
   if (client.needsSnapshot && G.role === 'guest' && nowMs() - G.lastSnapAsk > 1000) { G.lastSnapAsk = nowMs(); G.link.send({ t: 'REQUEST_SNAPSHOT' }); }
   if (before.roundId !== client.roundId) ui.clearInput();
   if (before.phase !== client.phase && client.phase === 'MEMORIZING') ui.toast('记住所有符文！');
-  if (before.phase !== client.phase && client.phase === 'RECALLING') ui.toast('开始回忆：鼠标悬停符文直接打字，打对自动认领');
+  if (before.phase !== client.phase && client.phase === 'RECALLING') ui.toast(client.sudden ? `突然死亡：先认领 ${SUDDEN_DEATH.winCount} 个获胜，${SUDDEN_DEATH.idleSeconds} 秒没人认领就结算` : '开始回忆：鼠标悬停符文直接打字，打对自动认领');
   render();
   if (client.phase === 'READY' && G.readyFor !== client.roundId) {
-    const roundId = G.readyFor = client.roundId;               // tell the Host we have the board and are ready
-    setTimeout(() => {
-      if (G.client.roundId !== roundId || G.client.phase !== 'READY') return;
-      if (G.role === 'host') G.match.ready(0, roundId, nowMs()); else G.link.send({ t: 'READY', roundId });
-    }, 450);
+    const roundId = G.readyFor = client.roundId;               // tell the Host we have the board and are ready, right away:
+    if (G.role === 'host') G.match.ready(0, roundId, nowMs());   // a timer here could be held back for a minute in a hidden tab
+    else G.link.send({ t: 'READY', roundId });
   }
 }
 
@@ -147,7 +155,6 @@ function render() {
   ui.render(c); ui.show(!['WAITING', 'READY', 'COUNTDOWN'].includes(c.phase) && !!c.board);   // nothing to peek at before memorizing
   $('surrender').disabled = !G.role || ['WAITING', 'MATCH_END'].includes(c.phase);
   if (c.phase !== 'COUNTDOWN') ui.setCountdown(null);                 // don't wait for the next clock tick
-  if (c.combat) ui.setBadges(c.combat, G.you);
   ui.showConstellation(c.challenge && c.phase === 'RECALLING' ? c.challenge : null);
   syncHud(); renderPanel();
 }
@@ -157,7 +164,7 @@ function renderPanel() {
   if (key === G.panelKey) return;
   G.panelKey = key;
   if (c.phase === 'COUNTDOWN') showScreen('', 'idle');
-  else if (c.phase === 'READY') showScreen(`<div class="stack center"><div class="eyebrow">第 ${c.round} 回合</div><h2 class="title">新的符文板就绪，等待双方准备…</h2></div>`, 'bar');
+  else if (c.phase === 'READY') showScreen(`<div class="stack center"><div class="eyebrow">第 ${c.round} 回合${c.sudden ? ' · 突然死亡' : ''}</div><h2 class="title">${c.sudden ? `突然死亡：回忆不限时，先认领 ${SUDDEN_DEATH.winCount} 个获胜` : '新的符文板就绪，等待双方准备…'}</h2></div>`, 'bar');
   else if (c.phase === 'MEMORIZING' || c.phase === 'RECALLING') showScreen('', 'idle');
   else if (c.phase === 'ROUND_END') {
     const s = c.summary || { claimed: [0, 0], unclaimed: 0, reason: '' }, me = G.you;
@@ -166,11 +173,16 @@ function renderPanel() {
       <p class="muted">所有符文的答案已显示在板上。生命 ${s.hp[me]} vs ${s.hp[1 - me]} · 护盾 ${s.shield[me]} vs ${s.shield[1 - me]}。马上进入下一回合……</p></div>`, 'bar');
   } else if (c.phase === 'MATCH_END') {
     const why = { disconnect: '对手断线了，比赛结束。', 'host-lost': '房主断线了，比赛结束。', 'ready-timeout': '有一方迟迟没有准备好，比赛结束。' }[c.endReason];
+    const whyMore = (c.endReason === 'disconnect' || c.endReason === 'host-lost') && c.endDetail ? `<p class="muted small">原因：${esc(c.endDetail)}</p>` : '';
+    const count = (o) => c.board ? c.board.runes.filter((r) => r.claimedBy === o).length : 0;
+    const mine = count(G.you === 0 ? 'player1' : 'player2'), theirs = count(G.you === 0 ? 'player2' : 'player1');
+    const sd = { 'sudden-count': `突然死亡：${c.winner === G.you ? '你' : '对手'}先认领了 ${SUDDEN_DEATH.winCount} 个符文（你 ${mine} : ${theirs} 对手）。`,
+      'sudden-idle': `突然死亡：${SUDDEN_DEATH.idleSeconds} 秒没人认领，按本回合认领数结算（你 ${mine} : ${theirs} 对手）${mine === theirs ? '，数量相同比生命' : ''}。` }[c.endReason];
     const won = c.winner === G.you;
     const title = why ? '比赛结束' : c.endReason === 'surrender' ? (c.endBy === G.you ? '你投降了' : '对手投降了，你赢了！') : won ? '你赢了！' : c.winner == null ? '平局' : '你输了';
     const p = c.combat?.players, me = G.you;
     const stats = p ? `<p class="muted">共 ${c.round} 回合 · 生命 你 ${p[me].hp} / 对手 ${p[1 - me].hp} · 护盾 你 ${p[me].shield} / 对手 ${p[1 - me].shield} · 板上已显示所有答案</p>` : '';
-    showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">GAME OVER</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>` : stats}</div>
+    showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">GAME OVER</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (sd ? `<p class="muted">${sd}</p>` : '') + stats}</div>
       <div class="row go-actions">${G.role === 'host' && !why ? '<button type="button" class="primary" id="rematch">再来一局</button>' : ''}${G.role === 'guest' && !why ? '<span class="muted">等待房主开始下一局…</span>' : ''}
       <button type="button" id="toLobby">返回大厅</button></div></div>`, 'gameover');
     $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', leave);
@@ -182,9 +194,27 @@ function tickClock() {
   const c = G.client, left = (c.deadline ? Math.max(0, Math.ceil((localTime(c.deadline) - nowMs()) / 1000)) : null);
   ui.setCountdown(c.phase === 'COUNTDOWN' ? Math.max(1, left) : null);
   if (c.phase === 'MEMORIZING') ui.setClock('记忆', left, left <= 3);
-  else if (c.phase === 'RECALLING') ui.setClock(c.challenge ? '被封印' : '回忆', left, left <= 5);
+  else if (c.phase === 'RECALLING' && c.sudden) {
+    const n = (o) => (c.board ? c.board.runes.filter((r) => r.claimedBy === o).length : 0), me = G.you === 0 ? 'player1' : 'player2';
+    ui.setClock(`${c.challenge ? '被封印 · ' : ''}突然死亡 · 你 ${n(me)} : ${n(me === 'player1' ? 'player2' : 'player1')} 对手`, left <= 5 ? left : '∞', left <= 5);
+  } else if (c.phase === 'RECALLING') ui.setClock(c.challenge ? '被封印' : '回忆', left, left <= 5);
   else if (c.phase === 'ROUND_END') ui.setClock('下一回合', left, false);
   else ui.setClock('', null);
+}
+
+// ---------- disconnect diagnostics ----------
+// Track whether this page has been in the background, so a dropped match can say why it probably happened.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) G.hiddenSince = nowMs();
+  else { if (G.hiddenSince && nowMs() - G.hiddenSince > 60000) G.hiddenLong = true; G.hiddenSince = null; }
+});
+function linkLostDetail(reason) {
+  const what = reason === 'timeout' ? `对方 ${Math.round((G.link?.timeoutMs || 20000) / 1000)} 秒没有任何回应（网络中断、电脑休眠或浏览器被暂停）`
+    : reason === 'closed' ? '连接被对方关闭（对方关了页面、刷新或离开了房间）'
+    : reason === 'send-failed' ? '发送数据失败，连接已经不可用'
+    : String(reason || '').startsWith('error') ? `连接出错（${reason}）` : `连接结束（${reason || '未知'}）`;
+  const mine = document.hidden ? '你的页面当时在后台' : G.hiddenLong ? '你的页面之前在后台停留超过 1 分钟' : '你的页面一直在前台';
+  return `${what}；${mine}；对方页面最后报告：${G.peerVis === 'hidden' ? '在后台' : '在前台'}。`;
 }
 
 // ---------- lobby ----------
@@ -223,10 +253,10 @@ async function joinByCode() {
   try {
     const link = await joinRoom(code, mode);
     G.link = withHeartbeat(link); G.role = 'guest'; G.you = 1; G.clock = makeClock(); G.client = newClient();
-    G.link.onMessage((m, isPing) => { G.clock.observe(m.hn); if (!isPing) handle(m); });
-    G.link.onClose(() => {
+    G.link.onMessage((m, isPing) => { G.clock.observe(m.hn); if (isPing) G.peerVis = m.vis || 'visible'; else handle(m); });
+    G.link.onClose((reason) => {
       if (G.client.phase === 'MATCH_END') return;
-      G.client = { ...G.client, phase: 'MATCH_END', endReason: 'host-lost', challenge: null }; render();
+      G.client = { ...G.client, phase: 'MATCH_END', endReason: 'host-lost', endDetail: linkLostDetail(reason), challenge: null }; render();
     });
     showScreen('<div class="stack center"><h2 class="title">已连接，等待房主开始……</h2></div>', 'bar');
   } catch (err) { lobby(err.message); }
@@ -236,7 +266,8 @@ async function joinByCode() {
 function attachGuest() {
   const link = G.link;
   link.onMessage((m, isPing) => {
-    if (isPing || !G.match) return;
+    if (isPing) { G.peerVis = m.vis || 'visible'; return; }
+    if (!G.match) return;
     // The Guest only ever sends intentions. Everything is validated here; nothing it says about results is trusted.
     if (m.t === 'CLAIM_ATTEMPT' && typeof m.claimId === 'string' && typeof m.coordinate === 'string' && typeof m.answer === 'string' && m.claimId.length < 40) {
       G.match.claim({ who: 1, roundId: m.roundId, claimId: m.claimId, coordinate: m.coordinate.slice(0, 3), answer: m.answer.slice(0, 40) }, nowMs());
@@ -245,7 +276,7 @@ function attachGuest() {
     else if (m.t === 'REQUEST_SNAPSHOT') G.match.resync(1);
     else if (m.t === 'SURRENDER') G.match.surrender(1);
   });
-  link.onClose(() => { if (G.match) G.match.disconnect(1); });
+  link.onClose((reason) => { if (G.match) G.match.disconnect(1, linkLostDetail(reason)); });
   setTimeout(() => { if (!link.closed) beginMatch(); }, 300);     // give the Guest a moment to attach its handlers
 }
 /** Start a fresh match (first game, or a rematch). Both clients are reset first so sequence numbers start over. */
@@ -256,16 +287,16 @@ function beginMatch() {
     if ((to === 'all' || to === 1) && G.link && !G.link.closed) G.link.send({ ...msg, hn: nowMs() });
   } });
   G.match.join(0, nowMs()); G.match.join(1, nowMs());
-  clearInterval(G.tickTimer); G.tickTimer = setInterval(() => G.match && G.match.tick(nowMs()), 100);
+  G.stopTick?.(); G.stopTick = steadyInterval(100, () => G.match && G.match.tick(nowMs()));   // keeps time even if this tab is in the background
 }
 function resetLocal() {
-  G.client = newClient(); G.fxBusy = 0; G.readyFor = 0; G.pending.clear(); G.panelKey = '';
+  G.client = newClient(); G.fxBusy = 0; G.shown = null; G.readyFor = 0; G.pending.clear(); G.panelKey = '';
   if (stage) stage.reset();
   render();
 }
 
 function stopSession() {
-  clearInterval(G.tickTimer); G.tickTimer = 0;
+  G.stopTick?.(); G.stopTick = null;
   try { G.link?.close(); } catch { /* already closed */ }
   try { G.room?.close(); } catch { /* already closed */ }
   Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0 });
@@ -293,7 +324,14 @@ $('animBtn').addEventListener('click', () => {
 });
 
 lobby();
-createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
+/** Test stand-in for the WebGL stage (localhost ?fakestage): each combat event takes 600ms, then lands. */
+function fakeStage() {
+  let chain = Promise.resolve();
+  return { queueRune(e, onImpact) { chain = chain.then(() => new Promise((r) => setTimeout(() => { onImpact(e); r(); }, 600))); return chain; },
+    setShields() {}, setAnim() {}, reset() { chain = Promise.resolve(); } };
+}
+if (isLocalhost && params.has('fakestage')) stage = fakeStage();
+else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
   .then((s) => { stage = s; stage.setAnim($('animBtn').getAttribute('aria-pressed') === 'true'); syncHud(); })
   .catch((e) => { $('stage').insertAdjacentHTML('beforeend', `<p class="fail" style="position:absolute;inset:auto 0 0 0;background:#000a">场景没有加载出来（${esc(e.message)}），游戏仍然可以玩。</p>`); });
 

@@ -52,6 +52,8 @@ export function applyClaim(stateIn, who, rune) {
   state.players.forEach((p, i) => {
     if (p.hp <= 0 && state.winner == null) { state.winner = 1 - i; events.push({ t: 'ko', who: i }); }
   });
+  const after = state.players.map((p) => ({ hp: p.hp, shield: p.shield, spade: p.spade, club: p.club && { stars: p.club.stars } }));
+  events.forEach((e) => { e.after = after; });               // what the HUD should show once this event lands
   return { state, events };
 }
 

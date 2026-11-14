@@ -1,7 +1,7 @@
 // Host-side match controller. The Host is the only place rules run: it validates every claim, applies combat,
 // and broadcasts authoritative results. Time is passed in (`now`, ms) so the whole thing is testable without timers.
 // Player 0 is the Host, player 1 the Guest.
-import { TIMING, CLUB_MIN_MS_PER_STAR, WRONG_LOCK_MS } from './config.js';
+import { TIMING, CLUB_MIN_MS_PER_STAR, WRONG_LOCK_MS, SUDDEN_DEATH } from './config.js';
 import { generateBoard } from './board.js';
 import { checkAnswer, normalize } from './answers.js';
 import { newCombat, applyClaim, clearClub, resetRound } from './combat.js';
@@ -31,11 +31,20 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
     return {
       phase: M.phase, roundId: M.roundId, round: M.round, seq: M.seq, deadline: M.deadline, combat: M.combat,
       ready: [...M.ready], winner: M.combat.winner, endReason: M.endReason, endBy: M.endBy, summary: M.summary, you: who,
+      sudden: M.round >= SUDDEN_DEATH.round, endDetail: M.endDetail,
       board: M.board && { runes: M.board.runes.map((r) => (open || r.claimedBy
         ? { ...r } : { id: r.id, coordinate: r.coordinate, type: r.type, claimedBy: r.claimedBy })) },
     };
   }
   const phaseChanged = () => sendEach('PHASE_CHANGED', (who) => ({ snapshot: view(who) }));
+  const sudden = () => M.round >= SUDDEN_DEATH.round;
+  const claimedBy = (who) => M.board.runes.filter((r) => r.claimedBy === OWNER[who]).length;
+  /** Sudden death ran out of claims for `idleSeconds`: most runes this round wins, then more HP, else a draw. */
+  function settleSudden() {
+    const c = [claimedBy(0), claimedBy(1)], hp = M.combat.players.map((p) => p.hp);
+    const winner = c[0] !== c[1] ? (c[0] > c[1] ? 0 : 1) : hp[0] !== hp[1] ? (hp[0] > hp[1] ? 0 : 1) : null;
+    M.combat = { ...M.combat, winner }; endMatch('sudden-idle');
+  }
 
   function startRound(now) {
     M.roundId++; M.round++; M.handled.clear(); M.locks.clear(); M.summary = null;
@@ -61,7 +70,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
     state: M, view,
     join(who, now) { M.connected[who] = true; if (M.connected[0] && M.connected[1] && M.phase === PHASE.WAITING) startRound(now); },
     /** A player lost their connection. Never leave the other side stuck in a half-finished match. */
-    disconnect(who) { M.connected[who] = false; endMatch('disconnect'); },
+    disconnect(who, detail = null) { M.connected[who] = false; M.endDetail = detail; endMatch('disconnect'); },
     resync(who) { reply('STATE_SNAPSHOT', { snapshot: view(who) }, who); },
 
     ready(who, roundId, now) {
@@ -81,10 +90,11 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
         M.phase = PHASE.MEMORIZING; M.deadline = now + TIMING.memorizeSeconds * 1000; phaseChanged(); return;
       }
       if (M.phase === PHASE.MEMORIZING && now >= M.deadline) {
-        M.phase = PHASE.RECALLING; M.deadline = now + TIMING.recallSeconds * 1000; phaseChanged();
+        M.phase = PHASE.RECALLING;                         // in sudden death the deadline is the idle limit, renewed by every claim
+        M.deadline = now + (sudden() ? SUDDEN_DEATH.idleSeconds : TIMING.recallSeconds) * 1000; phaseChanged();
       } else if (M.phase === PHASE.RECALLING) {
         // A Club challenge has no timeout of its own: it lasts until solved or until recall ends (resetRound clears it).
-        if (now >= M.deadline) endRound(now, 'timer');
+        if (now >= M.deadline) { if (sudden()) settleSudden(); else endRound(now, 'timer'); }
       } else if (M.phase === PHASE.ROUND_END && now >= M.deadline) {
         M.phase = PHASE.NEXT_ROUND; startRound(now);
       }
@@ -128,6 +138,11 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
       send('COMBAT_EVENT', { events, combat: M.combat });
       if (started) send('CONSTELLATION_STARTED', { ...started, combat: M.combat });
       if (M.combat.winner != null) endMatch('ko');
+      else if (sudden()) {
+        M.deadline = now + SUDDEN_DEATH.idleSeconds * 1000;
+        if (claimedBy(who) >= SUDDEN_DEATH.winCount) { M.combat = { ...M.combat, winner: who }; endMatch('sudden-count'); }
+        else send('DEADLINE', { deadline: M.deadline });           // clients show the renewed idle timer
+      }
       else if (!M.board.runes.some((r) => !r.claimedBy)) endRound(now, 'cleared');
       return done({ ok: true, runeId: rune.id });
     },

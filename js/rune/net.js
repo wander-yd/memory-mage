@@ -9,31 +9,52 @@ export const makeCode = () => Array.from({ length: 5 }, () => ALPHABET[Math.floo
 export const normalizeCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
 const peerId = (code) => `mmage-${code}`;
 
+/** Why a link closed, kept so the end screen can say what happened: 'closed' | 'timeout' | 'error:<type>' | 'send-failed' | 'local'. */
 function makeLink(raw) {
   const L = { handlers: [], closers: [], closed: false };
+  const finish = (reason, notifyRaw) => {
+    if (L.closed) return; L.closed = true; link.reason = reason;
+    if (notifyRaw) { try { raw.close(); } catch { /* already gone */ } }
+    L.closers.forEach((f) => f(reason));
+  };
   const link = {
-    send(obj) { if (!L.closed) { try { raw.send(obj); } catch { link.close(); } } },
+    reason: null,
+    send(obj) { if (!L.closed) { try { raw.send(obj); } catch { finish('send-failed', true); } } },
     onMessage(fn) { L.handlers.push(fn); }, onClose(fn) { L.closers.push(fn); },
-    close() { if (L.closed) return; L.closed = true; try { raw.close(); } catch { /* already gone */ } L.closers.forEach((f) => f()); },
+    close(reason = 'local') { finish(reason, true); },
     _deliver(data) { if (!L.closed) L.handlers.forEach((f) => f(data)); },
-    _remoteClosed() { if (!L.closed) { L.closed = true; L.closers.forEach((f) => f()); } },
+    _remoteClosed(reason = 'closed') { finish(reason, false); },
     get closed() { return L.closed; },
   };
   return link;
 }
 
+/** setInterval that keeps its pace when the tab is in the background: browsers slow page timers in hidden tabs
+ *  (to about once a minute after a few minutes), but not timers in a worker. Returns a stop function. */
+export function steadyInterval(ms, fn) {
+  try {
+    const src = 'let t;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data)}';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const w = new Worker(url); URL.revokeObjectURL(url);
+    w.onmessage = () => fn(); w.postMessage(ms);
+    return () => w.terminate();
+  } catch {
+    const t = setInterval(fn, ms); return () => clearInterval(t);
+  }
+}
+
 /** Ping both ways; if the other side goes quiet, close the link so the match can end instead of hanging. */
-export function withHeartbeat(link, { intervalMs = 2000, timeoutMs = 7000, extra = () => ({}) } = {}) {
+export function withHeartbeat(link, { intervalMs = 2000, timeoutMs = 20000, extra = () => ({}) } = {}) {
   let last = Date.now();
-  const timer = setInterval(() => {
-    if (link.closed) { clearInterval(timer); return; }
-    link.send({ t: 'PING', ...extra() });
-    if (Date.now() - last > timeoutMs) link.close();
-  }, intervalMs);
-  link.onClose(() => clearInterval(timer));
+  const stop = steadyInterval(intervalMs, () => {
+    if (link.closed) { stop(); return; }
+    link.send({ t: 'PING', vis: typeof document !== 'undefined' ? document.visibilityState : 'visible', ...extra() });
+    if (Date.now() - last > timeoutMs) link.close('timeout');
+  });
+  link.onClose(() => stop());
   return {
-    send: (o) => link.send(o), close: () => link.close(), onClose: (fn) => link.onClose(fn),
-    get closed() { return link.closed; },                    // a getter, so it stays live
+    send: (o) => link.send(o), close: (r) => link.close(r), onClose: (fn) => link.onClose(fn),
+    get closed() { return link.closed; }, get reason() { return link.reason; }, timeoutMs,                    // a getter, so it stays live
     onMessage(fn) { link.onMessage((m) => { last = Date.now(); fn(m, !!(m && m.t === 'PING')); }); },
   };
 
@@ -61,7 +82,7 @@ function peerHost() {
       peer.on('connection', (conn) => {
         if (guest && !guest.closed) { conn.on('open', () => conn.close()); return; }       // room is full
         const link = makeLink(conn); guest = link;
-        conn.on('data', (d) => link._deliver(d)); conn.on('close', () => link._remoteClosed()); conn.on('error', () => link._remoteClosed());
+        conn.on('data', (d) => link._deliver(d)); conn.on('close', () => link._remoteClosed('closed')); conn.on('error', (e) => link._remoteClosed('error:' + (e?.type || 'unknown')));
         if (conn.open) linkCb(link); else conn.on('open', () => linkCb(link));
       });
       peer.on('error', (e) => {
@@ -80,7 +101,7 @@ function peerJoin(code) {
     peer.on('error', (e) => { clearTimeout(timer); reject(new Error(e.type === 'peer-unavailable' ? '找不到这个房间，请检查房间码' : `联机出错：${e.type}`)); });
     peer.on('open', () => {
       const conn = peer.connect(peerId(code), { reliable: true }), link = makeLink(conn);
-      conn.on('data', (d) => link._deliver(d)); conn.on('close', () => link._remoteClosed()); conn.on('error', () => link._remoteClosed());
+      conn.on('data', (d) => link._deliver(d)); conn.on('close', () => link._remoteClosed('closed')); conn.on('error', (e) => link._remoteClosed('error:' + (e?.type || 'unknown')));
       conn.on('open', () => { clearTimeout(timer); resolve(link); });
     });
   });
@@ -98,7 +119,7 @@ function localHost() {
         close: () => bc.postMessage({ k: 'bye', from: me, to: guestId }) });
       bc.postMessage({ k: 'welcome', from: me, to: guestId }); linkCb(link);
     } else if (data.k === 'msg' && data.to === me && data.from === guestId) link._deliver(data.data);
-    else if (data.k === 'bye' && data.to === me && data.from === guestId) link._remoteClosed();
+    else if (data.k === 'bye' && data.to === me && data.from === guestId) link._remoteClosed('closed');
   };
   return Promise.resolve({ code, onLink(fn) { linkCb = fn; }, close() { bc.close(); } });
 }
@@ -116,7 +137,7 @@ function localJoin(code) {
           close: () => bc.postMessage({ k: 'bye', from: me, to: hostId }) });
         resolve(link);
       } else if (link && data.k === 'msg' && data.to === me && data.from === hostId) link._deliver(data.data);
-      else if (link && data.k === 'bye' && data.to === me && data.from === hostId) link._remoteClosed();
+      else if (link && data.k === 'bye' && data.to === me && data.from === hostId) link._remoteClosed('closed');
     };
     hello();
   });

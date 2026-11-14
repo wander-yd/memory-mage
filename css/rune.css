@@ -72,6 +72,8 @@
 .constellation line{stroke:#ffffff22;stroke-width:.5;stroke-dasharray:1.5 1.5}
 .constellation line.on{stroke:#d9d2ff;stroke-width:.9;stroke-dasharray:none;filter:drop-shadow(0 0 1px #b9afff)}
 .constellation .hit{fill:transparent}
+.constellation .band{stroke:#ffd36a;stroke-width:.7;stroke-dasharray:1.2 1;opacity:.85;pointer-events:none}
+.constellation .star{pointer-events:none}
 .constellation .ring{fill:none;stroke:#ffffff40;stroke-width:.4}
 .constellation .core{fill:#8f88c8}
 .constellation text{font:600 3.4px var(--mono);fill:#cfc9ff;text-anchor:middle;pointer-events:none}

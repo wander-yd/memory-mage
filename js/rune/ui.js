@@ -2,7 +2,7 @@
 // Pure DOM, no frameworks. Nothing here knows about networking: main.js feeds it state and handles what it reports.
 import { GRID, WRONG_LOCK_MS } from './config.js';
 import { allCoordinates } from './board.js';
-import { makeConstellation, createProgress, FIELD } from './constellation.js';
+import { makeConstellation, createProgress, FIELD, MIN_GAP } from './constellation.js';
 
 const SUIT = { H: '♥', D: '♦', S: '♠', C: '♣' };
 const TYPE_NAME = { word: '单词', number: '数字', poker: '扑克牌' };
@@ -122,7 +122,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
     setCountdown(n) { const c = $('.rune-count'); c.hidden = n == null; if (n != null) c.querySelector('b').textContent = n; },
     setClock(label, seconds, low) {
       clock.hidden = seconds == null; if (seconds == null) return;
-      clock.querySelector('.lab').textContent = label; clock.querySelector('.t').textContent = seconds + 's'; clock.classList.toggle('low', !!low);
+      clock.querySelector('.lab').textContent = label; clock.querySelector('.t').textContent = typeof seconds === 'number' ? seconds + 's' : seconds; clock.classList.toggle('low', !!low);
     },
     toast(text, kind = '') {
       const t = el(`<div class="tt ${kind}"></div>`); t.textContent = text; toastEl.replaceChildren(t); setTimeout(() => t.remove(), 1700);
@@ -152,27 +152,55 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
         const progress = createProgress(stars.length), NS = 'http://www.w3.org/2000/svg';
         const lines = stars.slice(1).map((s, i) => `<line data-l="${i}" x1="${stars[i].x}" y1="${stars[i].y}" x2="${s.x}" y2="${s.y}"/>`).join('');
         svg.innerHTML = `<g class="lines">${lines}</g>` + stars.map((s) => `<g class="star" data-i="${s.i}" transform="translate(${s.x} ${s.y})">
-          <circle class="hit" r="${5.5 * k}"/><circle class="ring" r="${3.6 * k}"/><circle class="core" r="${1.7 * k}"/><text y="${-4.6 * k}" style="font-size:${3.4 * k}px">${s.i + 1}</text></g>`).join('');
+          <circle class="hit" r="${MIN_GAP * 0.7}"/><circle class="ring" r="${3.6 * k}"/><circle class="core" r="${1.7 * k}"/><text y="${-4.6 * k}" style="font-size:${3.4 * k}px">${s.i + 1}</text></g>`).join('');
         const paint = () => {
           svg.querySelectorAll('.star').forEach((g) => { const i = +g.dataset.i; g.classList.toggle('done', i < progress.next); g.classList.toggle('next', i === progress.next); });
           svg.querySelectorAll('line').forEach((l) => l.classList.toggle('on', +l.dataset.l < progress.next - 1));
           cs.querySelector('.ct').textContent = progress.done ? '星座完成！' : `星座封印：按编号顺序连接星星（${progress.next} / ${stars.length}），点击或拖过发光的星星`;
         };
+        // Input: click the stars in order, or hold the button and sweep across them.
+        //  · reach: the nearest star within REACH units counts (stars are at least MIN_GAP apart, so this is never ambiguous)
+        //  · a fast sweep is checked along the whole path between two pointer samples, so no star is skipped
+        //  · a line follows the pointer from the last linked star, so you can see where the chain is going
+        const REACH = MIN_GAP * 0.7;
+        svg.insertAdjacentHTML('beforeend', '<line class="band" x1="0" y1="0" x2="0" y2="0" visibility="hidden"/>');
+        const band = svg.querySelector('.band');
         const at = (e) => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
-        const test = (e) => {
+        const nearest = (p) => stars.map((q) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter((o) => o.d < REACH).sort((x, y) => x.d - y.d)[0]?.q;
+        const flashWrong = (i) => { const g = svg.querySelector(`.star[data-i="${i}"]`); g.classList.remove('wrong'); void g.getBoundingClientRect(); g.classList.add('wrong'); };
+        const tryAt = (p, isClick) => {
           if (progress.done) return;
-          const p = at(e);                                    // the nearest star within reach, so close stars are never confused
-          const s = stars.map((q) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter((o) => o.d < 5.5 * k).sort((x, y) => x.d - y.d)[0]?.q;
-          if (!s) return;
+          const s = nearest(p); if (!s) return;
           if (progress.hit(s.i)) {
             paint();
             if (progress.done) {
+              band.setAttribute('visibility', 'hidden');
               setTimeout(() => onConstellationDone(challenge.id), 350);
               setTimeout(() => { if (!cs.hidden && cs.dataset.id === challenge.id) build(); }, 2200);   // Host refused it (too fast)? try again
             }
-          } else if (e.type === 'pointerdown') { const g = svg.querySelector(`.star[data-i="${s.i}"]`); g.classList.remove('wrong'); void g.getBoundingClientRect(); g.classList.add('wrong'); }
+          } else if (isClick && s.i >= progress.next) flashWrong(s.i);   // only a deliberate click on the wrong star is flagged
         };
-        svg.onpointerdown = test; svg.onpointermove = (e) => { if (e.buttons) test(e); };
+        const moveBand = (p) => {
+          if (progress.done || progress.next === 0) { band.setAttribute('visibility', 'hidden'); return; }
+          const from = stars[progress.next - 1];
+          band.setAttribute('x1', from.x); band.setAttribute('y1', from.y); band.setAttribute('x2', p.x); band.setAttribute('y2', p.y);
+          band.setAttribute('visibility', 'visible');
+        };
+        let last = null;
+        svg.onpointerdown = (e) => {
+          try { svg.setPointerCapture(e.pointerId); } catch { /* not supported: plain moves still work */ }
+          last = at(e); tryAt(last, true); moveBand(last);
+        };
+        svg.onpointermove = (e) => {
+          const p = at(e);
+          if (e.buttons && last) {                               // sweep: test every point along the segment, 1 unit apart
+            const steps = Math.max(1, Math.ceil(Math.hypot(p.x - last.x, p.y - last.y)));
+            for (let i = 1; i <= steps; i++) tryAt({ x: last.x + (p.x - last.x) * i / steps, y: last.y + (p.y - last.y) * i / steps }, false);
+          }
+          last = p; moveBand(p);
+        };
+        svg.onpointerup = svg.onpointercancel = () => { last = null; };
+        svg.onpointerleave = () => band.setAttribute('visibility', 'hidden');
         paint();
       };
       build();

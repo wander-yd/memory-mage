@@ -224,3 +224,53 @@ test('surrender ends the match for both, the other player wins; not allowed once
   m.m.join(0, 0); m.m.join(1, 0); assert.ok(m.m.surrender(0).ok, 'allowed while waiting for ready');
   assert.equal(m.clients[1].winner, 1);
 });
+
+// ---------------- sudden death ----------------
+import { SUDDEN_DEATH } from '../js/rune/config.js';
+/** Play rounds out on the timer until the sudden-death round is in recall. */
+function toSudden(h) {
+  h.startRecall();
+  while (h.m.state.round < SUDDEN_DEATH.round) {
+    h.advance(TIMING.recallSeconds * 1000); h.advance(TIMING.roundEndSeconds * 1000);
+    const r = h.m.state.roundId; h.m.ready(0, r, h.now()); h.m.ready(1, r, h.now()); h.advance(TIMING.memorizeSeconds * 1000);
+  }
+  assert.equal(h.m.state.phase, PHASE.RECALLING); assert.equal(h.clients[1].sudden, true);
+}
+const quiet = (h) => h.m.state.combat.players.forEach((p) => { p.hp = 100; p.club = null; });   // keep KO / Club out of count tests
+
+test('rounds before 15 are normal; round 15 recall has no time limit while claims keep coming', () => {
+  const h = harness({ seed: 4 }); toSudden(h);
+  assert.equal(h.m.state.round, 15);
+  const runes = [...h.m.state.board.runes];
+  for (let i = 0; i < 8; i++) { quiet(h); h.claim(i % 2, runes[i]); h.advance(9000); }   // 8 claims, 9s apart: well past 15s total
+  assert.equal(h.m.state.phase, PHASE.RECALLING, 'still recalling after 72s');
+  assert.equal(h.clients[0].deadline, h.m.state.deadline, 'clients get the renewed idle deadline');
+});
+test('first to 13 claims in the sudden-death round wins at once', () => {
+  const h = harness({ seed: 4 }); toSudden(h);
+  const runes = [...h.m.state.board.runes];
+  for (let i = 0; i < 12; i++) { quiet(h); h.claim(1, runes[i]); }
+  quiet(h); h.claim(0, runes[12]);
+  assert.equal(h.m.state.phase, PHASE.RECALLING);
+  quiet(h); h.claim(1, runes[13]);
+  assert.equal(h.m.state.phase, PHASE.MATCH_END); assert.equal(h.m.state.endReason, 'sudden-count');
+  assert.equal(h.clients[0].winner, 1); assert.equal(h.clients[1].winner, 1);
+});
+test('10s without any claim settles by count, then HP, else draw', () => {
+  const h = harness({ seed: 4 }); toSudden(h);
+  const runes = [...h.m.state.board.runes];
+  quiet(h); h.claim(0, runes[0]); quiet(h); h.claim(0, runes[1]); quiet(h); h.claim(1, runes[2]);
+  h.advance(SUDDEN_DEATH.idleSeconds * 1000 - 1); assert.equal(h.m.state.phase, PHASE.RECALLING);
+  h.advance(1); assert.equal(h.m.state.endReason, 'sudden-idle'); assert.equal(h.clients[1].winner, 0);
+  const t = harness({ seed: 4 }); toSudden(t);                    // tie on count → higher HP wins
+  t.m.state.combat.players[0].hp = 40; t.m.state.combat.players[1].hp = 70;
+  t.advance(SUDDEN_DEATH.idleSeconds * 1000); assert.equal(t.clients[0].winner, 1);
+  const d = harness({ seed: 4 }); toSudden(d);                    // tie on both → draw
+  d.m.state.combat.players.forEach((p) => { p.hp = 50; });
+  d.advance(SUDDEN_DEATH.idleSeconds * 1000); assert.equal(d.m.state.phase, PHASE.MATCH_END); assert.equal(d.clients[0].winner, null);
+});
+test('combat still applies in sudden death: a KO wins outright', () => {
+  const h = harness({ seed: 4 }); toSudden(h);
+  h.m.state.combat.players[1].hp = 2; h.claim(0, h.rune('word'));
+  assert.equal(h.m.state.endReason, 'ko'); assert.equal(h.clients[1].winner, 0);
+});

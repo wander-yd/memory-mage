@@ -4,6 +4,9 @@ export const GRID = { cols: 'ABCDEFG'.split(''), rows: 7, occupied: 25 };
 export const TIMING = { startCountdownSeconds: 5, memorizeSeconds: 15, recallSeconds: 15, roundEndSeconds: 4, readyTimeoutSeconds: 20 };
 /** After a full-length wrong guess, that cell is locked for that player this long (stops cycling through 0–9). */
 export const WRONG_LOCK_MS = 1500;
+/** Sudden death: this round has no recall limit. The first to claim `winCount` runes this round wins (13 of 25 can't be caught);
+ *  if nobody claims anything for `idleSeconds`, the round is settled by count, then HP, else a draw. Combat still applies. */
+export const SUDDEN_DEATH = { round: 15, winCount: 13, idleSeconds: 10 };
 export const CLUB_MIN_MS_PER_STAR = 100;     // Host rejects a constellation 'done' that arrives impossibly fast
 export const VITALS = { startHp: 100, maxHp: 100 };
 
