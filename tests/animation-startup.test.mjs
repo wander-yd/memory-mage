@@ -81,9 +81,14 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
     const source=readFileSync(new URL('../js/game/main.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
     vm.runInNewContext(source,{
       $:el,esc:v=>v,createBattleStage:()=>pending,mountFullscreen(){},mountScenePicker(){},
-      mountHud:()=>({setHp(){},setName(){},setRound(){}}),MAX_HP:100,ROUNDS:8,
-      URLSearchParams,location:{search:''},document:{querySelector:()=>el('tools'),addEventListener(){}},
-      clearInterval(){},setTimeout(){},console,
+      mountHud:()=>({setHp(){},setName(){},setRound(){}}),
+      mountRuneUi:()=>({show(){},render(){},setBadges(){},showConstellation(){},setClock(){},setStill(){},toast(){},claimResult(){}}),
+      newClient:()=>({phase:'WAITING',combat:null,board:null}),reduce:(c)=>({client:c,events:[]}),createMatch(){},
+      hostRoom(){},joinRoom(){},normalizeCode:v=>v,withHeartbeat:v=>v,makeClock(){},
+      VITALS:{startHp:100,maxHp:100},TIMING:{},
+      URLSearchParams,location:{search:'',hostname:'example.com'},window:{addEventListener(){}},
+      document:{querySelector:()=>el('tools'),addEventListener(){}},
+      clearInterval(){},setInterval(){},setTimeout(){},console,
     });
     if(turnOff)el('animBtn').handlers.click();
     release({setAnim:v=>applied.push(v)});

@@ -1,0 +1,37 @@
+// Rune battle tunables. Everything a designer might want to tweak lives here; logic modules read it, never hard-code it.
+
+export const GRID = { cols: 'ABCDEFG'.split(''), rows: 7, occupied: 25 };
+export const TIMING = { memorizeSeconds: 15, recallSeconds: 90, roundEndSeconds: 4, clubTimeoutSeconds: 20, readyTimeoutSeconds: 20 };
+export const CLUB_MIN_MS_PER_STAR = 100;     // Host rejects a constellation 'done' that arrives impossibly fast
+export const VITALS = { startHp: 100, maxHp: 100 };
+
+/** Relative share of each rune type on a board. Quotas are computed from these (largest remainder), not rolled per cell. */
+export const TYPE_WEIGHTS = { word: 9, number: 6, poker: 10 };
+/** Poker suits are dealt evenly, so no suit dominates a board. */
+export const SUITS = [
+  { id: 'H', name: 'Hearts' }, { id: 'D', name: 'Diamonds' }, { id: 'S', name: 'Spades' }, { id: 'C', name: 'Clubs' },
+];
+export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+export const RANK_VALUE = { 2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9, 10: 10, J: 11, Q: 12, K: 13, A: 14 };
+
+/** Number rune: digit count is the difficulty. */
+export const NUMBERS = { minDigits: 2, maxDigits: 6 };
+
+export const COMBAT = {
+  wordDamagePerLetter: 2,                         // Word damage = length × this
+  shieldPerDigit: 3,                              // Number shield = digits × this (difficulty → reward)
+  rankMultiplier: (rank) => (12 + RANK_VALUE[rank] - 2) / 10,   // 2 → 1.2, A → 2.4 (Diamond and Spade)
+  heal: (rank) => RANK_VALUE[rank],               // Hearts: 2..14
+  clubStars: (rank) => 3 + Math.floor((RANK_VALUE[rank] - 2) / 2), // 2 → 3 stars, A → 9 stars
+};
+
+/** Curated, short, common English words (no obscure or sensitive ones). Lengths 3–9. */
+export const WORDS = [
+  'sun', 'sky', 'owl', 'ink', 'oak', 'fox', 'gem', 'orb',
+  'moon', 'star', 'wind', 'fire', 'rain', 'leaf', 'rock', 'wolf', 'lake', 'bell', 'rose', 'dusk',
+  'ember', 'river', 'crown', 'storm', 'flame', 'cloud', 'tower', 'light', 'raven', 'maple', 'comet', 'pearl',
+  'silver', 'forest', 'shadow', 'mirror', 'dragon', 'garden', 'winter', 'castle', 'planet', 'thorn',
+  'lantern', 'thunder', 'crystal', 'harvest', 'journey', 'phoenix', 'whisper', 'meadow',
+  'midnight', 'moonbeam', 'sunlight', 'starfall', 'treasure', 'mountain',
+  'butterfly', 'wanderer', 'lightning', 'knowledge',
+];

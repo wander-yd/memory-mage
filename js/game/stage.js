@@ -29,6 +29,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     floaters: [],              // floating text
     bolts: [],                 // lightning strikes
     flashes: [],               // impact bursts
+    sparks: [],                // healing particles
   };
 
   // ---------- screen mapping for the 2D overlay (same parallax as the shader) ----------
@@ -146,6 +147,15 @@ export async function createBattleStage({ stage, canvas, overlay }) {
       if (k < 0.3) { ctx.fillStyle = `rgba(190,220,255,${0.25 * (1 - k / 0.3)})`; ctx.fillRect(0, 0, W, H); }
     }
     ctx.restore();
+    // healing sparks
+    S.sparks = S.sparks.filter((p) => now - p.t0 < p.ms);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const p of S.sparks) {
+      const k = (now - p.t0) / p.ms, [x, y] = toScreen(p.at, p.depth);
+      ctx.fillStyle = `rgba(140,255,170,${0.9 * (1 - k)})`; ctx.beginPath();
+      ctx.arc(x + p.dx * k, y - p.rise * k, p.r * (1 - 0.5 * k), 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
     // floating numbers
     S.floaters = S.floaters.filter((f) => now - f.t0 < f.ms);
     for (const f of S.floaters) {
@@ -233,10 +243,47 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     if (my === epoch && S.redCastT0) await wait(900 / speed);
   }
 
+  // ---------- rune battle: one authoritative combat event at a time ----------
+  const shieldTo = (who, k) => { const from = S.shield[who]; return tween(400, (t) => { S.shield[who] = lerp(from, k, t); }); };
+  const sparkle = (who) => {
+    const now = performance.now();
+    for (let i = 0; i < 16; i++) S.sparks.push({ at: [M[who].chest[0] + (Math.random() - 0.5) * 60, M[who].chest[1] + 30], depth: M[who].depth,
+      t0: now + Math.random() * 250, ms: 900 + Math.random() * 400, dx: (Math.random() - 0.5) * 50, rise: 70 + Math.random() * 90, r: 3 + Math.random() * 4 });
+  };
+  async function runeEvent(e, speed, onImpact) {
+    const my = epoch;
+    if (e.t === 'attack') {
+      if (e.damage <= 0) { float(e.who, '无效', '#c9c9d6', 38); onImpact(e); await wait(500 / speed); return; }
+      await castFireball(e, speed); if (my !== epoch) return;
+      onImpact(e); shieldTo(e.target, e.shield[e.target] > 0 ? 1 : 0); await wait(350 / speed);
+    } else if (e.t === 'shield') {
+      float(e.who, '冰盾 +' + e.gain, '#9fd0ff', 40); onImpact(e); await shieldTo(e.who, 1);
+    } else if (e.t === 'spade') {
+      float(e.who, '黑桃 ×' + e.mult.toFixed(1), '#c3a6ff', 40); onImpact(e); await wait(500 / speed);
+    } else if (e.t === 'heal') {
+      float(e.who, '+' + e.amount, '#7fe08a', 46); sparkle(e.who); onImpact(e); await wait(600 / speed);
+    } else if (e.t === 'club') {
+      float(e.target, '星座封印!', '#ff9de0', 40); flashMage(e.target); onImpact(e); await wait(500 / speed);
+    } else if (e.t === 'ko') {
+      float(e.who, 'K.O.', '#ff8a7a', 70, 1600); onImpact(e); await tween(600 / speed, (k) => { S.ko[e.who] = k; });
+    }
+  }
+  let runeChain = Promise.resolve(), backlog = 0;
+  /** Queue an event so claims that arrive close together play one after another. A long queue plays faster. */
+  function queueRune(e, onImpact = () => {}) {
+    backlog++; const my = epoch;
+    runeChain = runeChain.then(async () => {
+      try { if (my === epoch) await runeEvent(e, backlog > 2 ? 2.4 : 1, onImpact); } finally { backlog--; }
+    });
+    return runeChain;
+  }
+  /** Match the shield bubbles to the real Shield values (after a snapshot, or a new match). */
+  function setShields(values) { values.forEach((v, who) => { if ((S.shield[who] > 0.5) !== (v > 0)) shieldTo(who, v > 0 ? 1 : 0); }); }
+
   /** Start of a new round: shields last one round only. */
   function newRound() { epoch++; S.shield = [0, 0]; S.shieldHit = [0, 0]; S.charge = [0, 0]; S.ball = null; S.redCastT0 = 0; }
-  function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; }
-  return { play, newRound, reset, setAnim(v) { S.anim = v; } };
+  function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; S.sparks = []; runeChain = Promise.resolve(); backlog = 0; }
+  return { play, newRound, reset, queueRune, setShields, setAnim(v) { S.anim = v; } };
 }
 
 

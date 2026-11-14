@@ -1,0 +1,163 @@
+// In-game rune UI: the floating 7×7 board, hover-and-type input, clock, toasts, buff chips and the constellation puzzle.
+// Pure DOM, no frameworks. Nothing here knows about networking: main.js feeds it state and handles what it reports.
+import { GRID } from './config.js';
+import { allCoordinates } from './board.js';
+import { makeConstellation, createProgress, FIELD } from './constellation.js';
+
+const SUIT = { H: '♥', D: '♦', S: '♠', C: '♣' };
+const TYPE_NAME = { word: '单词', number: '数字', poker: '扑克牌' };
+const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+
+/** What a rune looks like face-up. Poker cards show a suit symbol; you still type the suit's first letter (7H). */
+function face(r) {
+  if (r.type !== 'poker') return { text: r.value, html: null };
+  const rank = r.value.slice(0, -1), suit = r.value.slice(-1);
+  return { text: rank + SUIT[suit], html: `${rank}<i class="s${suit}">${SUIT[suit]}</i>` };
+}
+const fontFor = (n) => (n <= 4 ? 28 : n <= 6 ? 24 : n <= 7 ? 21 : n <= 8 ? 19 : 17);
+
+export function mountRuneUi(root, { canAct, onSubmit, onConstellationDone, isMenuOpen = () => false }) {
+  const cols = GRID.cols, rows = Array.from({ length: GRID.rows }, (_, i) => i + 1);
+  root.innerHTML = `
+    <div class="rune-clock" aria-live="off"><span class="lab"></span><span class="t"></span></div>
+    <div class="rune-badges a"></div><div class="rune-badges b"></div>
+    <div class="rune-board" role="group" aria-label="符文板 7×7">
+      <div class="axis cols" aria-hidden="true">${cols.map((c) => `<span>${c}</span>`).join('')}</div>
+      <div class="axis rows" aria-hidden="true">${rows.map((r) => `<span>${r}</span>`).join('')}</div>
+      <div class="cells"></div>
+    </div>
+    <div class="rune-toast" role="status" aria-live="polite"></div>
+    <div class="constellation" hidden role="dialog" aria-label="星座封印"><div class="ct"></div><svg viewBox="0 0 ${FIELD.w} ${FIELD.h}" preserveAspectRatio="xMidYMid meet"></svg></div>`;
+  const $ = (s) => root.querySelector(s);
+  const grid = $('.cells'), clock = $('.rune-clock'), toastEl = $('.rune-toast'), cs = $('.constellation'), svg = cs.querySelector('svg');
+  const cells = new Map();
+  // Occupied cells are laid out by coordinate (column letter, row number); each one floats on its own slow cycle.
+  for (const r of rows) for (const c of cols) {
+    const coord = c + r, cell = el(`<div class="cell" data-c="${coord}" data-state="empty">
+      <div class="rune"><span class="coord">${coord}</span><span class="txt"></span></div></div>`);
+    const rune = cell.querySelector('.rune');
+    rune.style.setProperty('--fd', (5 + Math.random() * 4).toFixed(2) + 's');
+    rune.style.setProperty('--fdel', (-Math.random() * 8).toFixed(2) + 's');
+    rune.style.setProperty('--fx', ((Math.random() - 0.5) * 4).toFixed(2) + 'px');
+    rune.style.setProperty('--fy', (2 + Math.random() * 3).toFixed(2) + 'px');
+    rune.style.setProperty('--fr', ((Math.random() - 0.5) * 1.2).toFixed(2) + 'deg');
+    grid.append(cell); cells.set(coord, cell);
+  }
+
+  const S = { sel: null, buf: '', phase: 'WAITING', blocked: false, runes: new Map(), pending: new Set() };
+  const selectable = (coord) => { const r = S.runes.get(coord); return !!r && !r.claimedBy && !S.pending.has(coord); };
+
+  function paintCell(coord) {
+    const cell = cells.get(coord), r = S.runes.get(coord), txt = cell.querySelector('.txt');
+    const sel = S.sel === coord;
+    const state = !r ? 'empty' : r.claimedBy ? 'claimed' : r.value !== undefined ? 'shown' : 'hidden';
+    cell.dataset.state = state; cell.dataset.type = r ? r.type : '';
+    cell.dataset.owner = r && r.claimedBy ? (r.claimedBy === 'player1' ? '0' : '1') : '';
+    cell.classList.toggle('sel', sel); cell.classList.toggle('pending', S.pending.has(coord));
+    let label = `${coord}，空格`;
+    if (r) label = `${coord}，${TYPE_NAME[r.type]}符文${r.claimedBy ? '，已被认领' : state === 'hidden' ? '，内容已隐藏' : ''}`;
+    cell.setAttribute('aria-label', label);
+    if (state === 'empty') { txt.textContent = ''; return; }
+    if (sel && state === 'hidden') {
+      txt.textContent = S.buf; txt.style.setProperty('--fs', `calc(${fontFor(Math.max(S.buf.length, 5))} * var(--u))`);
+    } else if (r.value !== undefined) {                       // face-up: memorisation, claimed, or round end
+      const f = face(r); if (f.html) txt.innerHTML = f.html; else txt.textContent = f.text;
+      txt.style.setProperty('--fs', `calc(${fontFor(f.text.length)} * var(--u))`);
+    } else { txt.textContent = '?'; txt.style.setProperty('--fs', 'calc(24 * var(--u))'); }   // hidden: the answer is not in the page at all
+  }
+  function select(coord) {
+    const next = coord && canAct() && selectable(coord) ? coord : null;
+    if (next === S.sel) return;
+    const prev = S.sel; S.sel = next; S.buf = '';             // moving to another cell starts a fresh answer
+    if (prev) paintCell(prev); if (next) paintCell(next);
+  }
+  grid.addEventListener('pointermove', (e) => { const c = e.target.closest('.cell'); select(c ? c.dataset.c : null); });
+  grid.addEventListener('pointerleave', () => select(null));
+  grid.addEventListener('pointerdown', (e) => { const c = e.target.closest('.cell'); if (c) select(c.dataset.c); });   // touch: tap to select
+
+  /** Typing goes straight to the hovered cell. Only this player's own screen ever sees it, and only Enter sends anything. */
+  document.addEventListener('keydown', (e) => {
+    if (!S.sel || !canAct() || isMenuOpen() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    const coord = S.sel;
+    if (e.key === 'Enter') {
+      e.preventDefault(); if (!S.buf.trim()) return;
+      const answer = S.buf; S.buf = ''; S.pending.add(coord); paintCell(coord); onSubmit(coord, answer);
+    } else if (e.key === 'Backspace') { e.preventDefault(); S.buf = S.buf.slice(0, -1); paintCell(coord); }
+    else if (e.key === 'Escape') { e.preventDefault(); S.buf = ''; paintCell(coord); }
+    else if (e.key.length === 1) {
+      e.preventDefault();                                     // also swallows ' and / (quick-find) and Space (page scroll)
+      if (/[A-Za-z0-9]/.test(e.key) && S.buf.length < 12) { S.buf += e.key; paintCell(coord); }
+    }
+  }, true);
+
+  const api = {
+    /** Redraw the board from the client's authoritative view. */
+    render(c) {
+      S.phase = c.phase; S.blocked = !!c.challenge;
+      S.runes = new Map((c.board?.runes || []).map((r) => [r.coordinate, r]));
+      grid.parentElement.classList.toggle('recall', c.phase === 'RECALLING' && !c.challenge);
+      grid.parentElement.classList.toggle('blocked', !!c.challenge);
+      for (const coord of cells.keys()) paintCell(coord);
+      if (S.sel && (!canAct() || !selectable(S.sel))) select(null);
+    },
+    /** The Host answered a claim we sent. */
+    claimResult(coord, ok, reason) {
+      S.pending.delete(coord);
+      const cell = cells.get(coord); paintCell(coord);
+      if (!ok) { cell.classList.remove('bad'); void cell.offsetWidth; cell.classList.add('bad'); setTimeout(() => cell.classList.remove('bad'), 600); }
+    },
+    setClock(label, seconds, low) {
+      clock.hidden = seconds == null; if (seconds == null) return;
+      clock.querySelector('.lab').textContent = label; clock.querySelector('.t').textContent = seconds + 's'; clock.classList.toggle('low', !!low);
+    },
+    toast(text, kind = '') {
+      const t = el(`<div class="tt ${kind}"></div>`); t.textContent = text; toastEl.replaceChildren(t); setTimeout(() => t.remove(), 1700);
+    },
+    setBadges(combat, you) {
+      combat.players.forEach((p, i) => {
+        const chips = [];
+        if (p.shield > 0) chips.push(`<span class="chip sh">盾 ${p.shield}</span>`);
+        if (p.spade) chips.push(`<span class="chip sp">黑桃 ×${p.spade.toFixed(1)}</span>`);
+        if (p.club) chips.push(`<span class="chip cl">星座封印 ${p.club.stars}★</span>`);
+        $('.rune-badges.' + (i === 0 ? 'a' : 'b')).innerHTML = chips.join('');
+      });
+    },
+    setStill(still) { root.classList.toggle('still', still); },
+    show(visible) { grid.parentElement.hidden = !visible; if (!visible) cs.hidden = true; },
+
+    /** Show (or clear) the constellation puzzle for the local player. Safe to call on every state change. */
+    showConstellation(challenge) {
+      if (!challenge) { cs.hidden = true; delete cs.dataset.id; return; }
+      if (cs.dataset.id === challenge.id && !cs.hidden) return;
+      cs.dataset.id = challenge.id; cs.hidden = false; select(null);
+      const stars = makeConstellation(challenge.stars, challenge.seed), build = () => {
+        const progress = createProgress(stars.length), NS = 'http://www.w3.org/2000/svg';
+        const lines = stars.slice(1).map((s, i) => `<line data-l="${i}" x1="${stars[i].x}" y1="${stars[i].y}" x2="${s.x}" y2="${s.y}"/>`).join('');
+        svg.innerHTML = `<g class="lines">${lines}</g>` + stars.map((s) => `<g class="star" data-i="${s.i}" transform="translate(${s.x} ${s.y})">
+          <circle class="hit" r="5.5"/><circle class="ring" r="3.6"/><circle class="core" r="1.7"/><text y="-4.6">${s.i + 1}</text></g>`).join('');
+        const paint = () => {
+          svg.querySelectorAll('.star').forEach((g) => { const i = +g.dataset.i; g.classList.toggle('done', i < progress.next); g.classList.toggle('next', i === progress.next); });
+          svg.querySelectorAll('line').forEach((l) => l.classList.toggle('on', +l.dataset.l < progress.next - 1));
+          cs.querySelector('.ct').textContent = progress.done ? '星座完成！' : `星座封印：按编号顺序连接星星（${progress.next} / ${stars.length}），点击或拖过发光的星星`;
+        };
+        const at = (e) => { const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY; return pt.matrixTransform(svg.getScreenCTM().inverse()); };
+        const test = (e) => {
+          if (progress.done) return;
+          const p = at(e), s = stars.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < 5.5);
+          if (!s) return;
+          if (progress.hit(s.i)) {
+            paint();
+            if (progress.done) {
+              setTimeout(() => onConstellationDone(challenge.id), 350);
+              setTimeout(() => { if (!cs.hidden && cs.dataset.id === challenge.id) build(); }, 2200);   // Host refused it (too fast)? try again
+            }
+          } else if (e.type === 'pointerdown') { const g = svg.querySelector(`.star[data-i="${s.i}"]`); g.classList.remove('wrong'); void g.getBoundingClientRect(); g.classList.add('wrong'); }
+        };
+        svg.onpointerdown = test; svg.onpointermove = (e) => { if (e.buttons) test(e); };
+        paint();
+      };
+      build();
+    },
+  };
+  return api;
+}

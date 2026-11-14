@@ -2,7 +2,7 @@
 
 纯静态网站，没有构建步骤，没有服务器。
 
-- `game.html`：对战（双人同屏轮流，8 回合）
+- `game.html`：符文记忆对战（双人联机：房主创建房间码，客人输入加入）
 - `index.html`：场景预览（伪 3D 视差、灯光、角色动画、可改文字的界面）
 - `workshop.html`：像素工坊（还原像素格、去背景、调色板、逐帧修改、sprite sheet 导出）。`convert.html` 只是跳转到这里的旧地址
 
@@ -14,9 +14,17 @@
 ## 代码结构
 
 ```
-js/game/rules.js         游戏规则：出题、评分、结算（纯函数，有测试）
-js/game/stage.js         对战场景：按结算事件播放火球、冰盾、闪电、受击
-js/game/main.js          对战页的回合流程
+js/rune/config.js        符文对战的所有可调数值：血量、计时、类型比例、伤害/护盾公式、单词表
+js/rune/board.js         7×7 符文板生成（25 个符文，可用种子重现）
+js/rune/answers.js       答案检查（单词/扑克不分大小写，数字逐位匹配）
+js/rune/combat.js        六种符文效果（纯函数，有测试）
+js/rune/match.js         房主端裁判：阶段状态机、认领验证、回合与比赛结束
+js/rune/client.js        双方共用的状态更新：丢弃重复/过期消息，缺消息时要快照
+js/rune/constellation.js 梅花星座谜题：确定性生成，保证可解、不交叉
+js/rune/net.js           联机：PeerJS（两台电脑）或 BroadcastChannel（同一浏览器两个标签页）
+js/rune/ui.js            游戏内的符文板、悬停打字、倒计时、星座谜题
+js/game/stage.js         对战场景：播放火球、冰盾、治疗、受击、倒下
+js/game/main.js          对战页：大厅、联机、把权威状态交给界面和场景
 js/scene/renderer.js     WebGL 绘制，不知道任何角色
 js/scene/main.js         场景预览页：施法演示和各种控件
 js/scene/hud.js          界面文字和技能卡
@@ -49,8 +57,17 @@ python3 -m http.server 8000
 ## 测试
 
 ```
-node --test tests/rules.test.mjs
+node --test tests/*.test.mjs
 ```
+
+## 符文对战（替换了原来的同屏轮流对战）
+
+- 房主（红法师）生成符文板并当裁判；客人（蓝法师）只发送「我想认领 X，答案是 Y」，结果都由房主计算。
+- 回合：准备 → 记忆 15 秒 → 回忆 90 秒 → 回合结算 → 下一回合；生命归零结束比赛。
+- 回忆阶段客人收到的状态里没有答案；记忆阶段的数据仍在客人浏览器里，这是纯前端 P2P 无法完全防住的。
+- 梅花封印 20 秒没解开会自动解除；对方断线、或 20 秒没准备好，比赛安全结束。
+- 联机用 `vendor/peerjs`（MIT），握手经过 PeerJS 免费公共服务器，游戏数据直接在两个浏览器之间传。
+- 本机测试：同一浏览器开两个标签页，联机方式选「同一浏览器的两个标签页」。`?debug&fast`（仅 localhost）缩短计时并开放测试接口。
 
 ## 规则改动（相对 v0.3）
 

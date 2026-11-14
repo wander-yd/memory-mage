@@ -1,0 +1,78 @@
+/* Rune battle layer. Sizes are in original-picture pixels (1672 wide) × --u, like the HUD, so it scales with the scene. */
+.rune-layer{position:absolute;inset:0;z-index:5;pointer-events:none;--u:calc(100cqw / 1672);font-family:var(--hud);color:#f1ead9;user-select:none;-webkit-user-select:none}
+.rune-layer [hidden]{display:none!important}
+
+.rune-clock{position:absolute;left:50%;top:calc(70*var(--u));transform:translateX(-50%);display:flex;align-items:baseline;gap:calc(10*var(--u));
+  padding:calc(4*var(--u)) calc(22*var(--u));background:#12131be8;border:calc(2*var(--u)) solid var(--gold);border-radius:calc(30*var(--u))}
+.rune-clock .lab{font-size:calc(20*var(--u));letter-spacing:.12em;color:#d8c9a0}
+.rune-clock .t{font:600 calc(34*var(--u))/1 var(--mono);font-variant-numeric:tabular-nums;min-width:3ch;text-align:right}
+.rune-clock.low .t{color:#ff8a7a}
+
+.rune-badges{position:absolute;top:calc(97*var(--u));display:flex;gap:calc(8*var(--u));width:calc(501*var(--u))}
+.rune-badges.a{left:calc(27*var(--u))} .rune-badges.b{left:calc(1143*var(--u))}
+.chip{font:600 calc(21*var(--u))/1 var(--hud);padding:calc(4*var(--u)) calc(12*var(--u));border-radius:99px;background:#12131bee;border:calc(1.5*var(--u)) solid var(--c,#999);color:var(--c,#ddd)}
+.chip.sh{--c:#7fd6ff}.chip.sp{--c:#c3a6ff}.chip.cl{--c:#ff9de0}
+
+/* ---- board ---- */
+.rune-board{position:absolute;left:calc(434*var(--u));top:calc(158*var(--u));width:calc(804*var(--u));height:calc(496*var(--u))}
+.axis{position:absolute;display:grid;font:600 calc(17*var(--u)) var(--mono);color:#ffffffa8;text-shadow:0 0 calc(4*var(--u)) #000}
+.axis.cols{left:0;right:0;top:calc(-24*var(--u));grid-template-columns:repeat(7,calc(108*var(--u)));gap:calc(8*var(--u));text-align:center}
+.axis.rows{top:0;bottom:0;left:calc(-24*var(--u));grid-template-rows:repeat(7,calc(64*var(--u)));gap:calc(8*var(--u));align-items:center}
+.cells{display:grid;grid-template-columns:repeat(7,calc(108*var(--u)));grid-auto-rows:calc(64*var(--u));gap:calc(8*var(--u))}
+.cell{position:relative;pointer-events:auto;border-radius:calc(10*var(--u))}
+.rune-board.recall .cell[data-state=hidden]{cursor:text}
+
+.rune{position:absolute;inset:0;--shape:inset(0 round calc(11*var(--u)));clip-path:var(--shape);background:var(--edge,#888);
+  animation:rfloat var(--fd,7s) ease-in-out var(--fdel,0s) infinite;will-change:transform}
+.rune::before{content:"";position:absolute;inset:calc(2.5*var(--u));background:var(--fill,#222);clip-path:var(--shape)}
+.cell[data-type=word]{--edge:#e8b25a;--fill:#3b2b15;--ink:#ffe9bd}
+.cell[data-type=number]{--edge:#5fe0cf;--fill:#0e3a3b;--ink:#c8fff6}
+.cell[data-type=number] .rune{--shape:polygon(13% 0,87% 0,100% 50%,87% 100%,13% 100%,0 50%)}
+.cell[data-type=poker]{--edge:#b79cff;--fill:#2a2150;--ink:#e8dfff}
+.cell[data-type=poker] .rune{--shape:polygon(7% 0,93% 0,100% 16%,100% 84%,93% 100%,7% 100%,0 84%,0 16%)}
+.coord{position:absolute;left:calc(8*var(--u));top:calc(3*var(--u));z-index:2;font:500 calc(12*var(--u))/1 var(--mono);color:var(--ink,#fff);opacity:.6}
+.txt{position:absolute;inset:0;z-index:1;display:grid;place-items:center;padding-top:calc(5*var(--u));font:600 var(--fs,calc(22*var(--u)))/1 var(--hud);letter-spacing:.04em;color:var(--ink,#fff);white-space:nowrap}
+.cell[data-type=word] .txt,.cell[data-type=poker] .txt{text-transform:none}
+.txt i{font-style:normal;margin-left:.08em}.txt .sH,.txt .sD{color:#ff8494}.txt .sS,.txt .sC{color:#e9eeff}
+.rune-board.recall .cell[data-type=word][data-state=hidden] .txt,.rune-board.recall .cell[data-type=poker][data-state=hidden] .txt{text-transform:uppercase}
+
+.cell[data-state=empty] .rune{display:none}
+.cell[data-state=empty]::after{content:"";position:absolute;inset:0;border:calc(1.5*var(--u)) dashed #ffffff26;border-radius:calc(10*var(--u));background:#0a0c1a40}
+.cell[data-state=empty]::before{content:attr(data-c);position:absolute;left:calc(8*var(--u));top:calc(3*var(--u));font:500 calc(12*var(--u))/1 var(--mono);color:#ffffff40}
+.cell[data-state=hidden] .txt{opacity:.5}
+.cell[data-state=hidden]:hover .txt,.cell.sel[data-state=hidden] .txt{opacity:1}
+.cell[data-state=claimed] .rune{filter:saturate(.45) brightness(.62);animation-play-state:paused}
+.cell[data-state=claimed][data-owner="0"]{--edge:#ef6a4e}.cell[data-state=claimed][data-owner="1"]{--edge:#5f93ff}
+.cell[data-state=claimed]::after{content:"";position:absolute;right:calc(7*var(--u));bottom:calc(6*var(--u));width:calc(9*var(--u));height:calc(9*var(--u));border-radius:50%;z-index:3;background:var(--edge)}
+.cell.pending .rune{opacity:.55}
+.cell.sel::before{content:"";position:absolute;inset:calc(-4*var(--u));z-index:4;border:calc(2.5*var(--u)) solid #ffe08a;border-radius:calc(13*var(--u));box-shadow:0 0 calc(16*var(--u)) #ffd36aaa;pointer-events:none}
+.cell.sel .rune{animation-play-state:paused}
+.cell.sel[data-state=hidden] .txt::after{content:"";display:inline-block;width:.08em;height:.9em;margin-left:.1em;background:currentColor;animation:rblink 1s steps(1) infinite}
+.cell.bad::before{content:"";position:absolute;inset:calc(-4*var(--u));z-index:4;border:calc(2.5*var(--u)) solid #ff6a5a;border-radius:calc(13*var(--u));animation:rshake .45s}
+.rune-board.blocked .cell{opacity:.4}
+.rune-layer.still .rune{animation:none}
+@keyframes rfloat{0%,100%{transform:translate(0,0) rotate(0)}50%{transform:translate(var(--fx),var(--fy)) rotate(var(--fr))}}
+@keyframes rblink{50%{opacity:0}}
+@keyframes rshake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+
+.rune-toast{position:absolute;left:50%;top:calc(672*var(--u));transform:translateX(-50%);display:flex;justify-content:center}
+.tt{font:600 calc(24*var(--u))/1 var(--hud);padding:calc(8*var(--u)) calc(20*var(--u));border-radius:99px;background:#12131bf0;border:calc(1.5*var(--u)) solid var(--gold);animation:rtoast 1.7s forwards;white-space:nowrap}
+.tt.bad{border-color:#ff7a6a;color:#ffb3a8}.tt.good{border-color:#7fe08a;color:#c9ffd0}
+@keyframes rtoast{0%{opacity:0;transform:translateY(6px)}10%,80%{opacity:1;transform:none}100%{opacity:0}}
+
+/* ---- constellation ---- */
+.constellation{position:absolute;left:calc(434*var(--u));top:calc(158*var(--u));width:calc(804*var(--u));height:calc(496*var(--u));z-index:6;pointer-events:auto;touch-action:none;
+  display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 40%,#17194a,#080a1c);border:calc(2.5*var(--u)) solid #9a8fff;border-radius:calc(16*var(--u));box-shadow:0 0 calc(40*var(--u)) #6a5fff88;overflow:hidden}
+.constellation .ct{flex:none;padding:calc(10*var(--u)) calc(16*var(--u));font:600 calc(21*var(--u))/1.2 var(--hud);text-align:center;color:#e5e0ff;background:#0d0f2c}
+.constellation svg{flex:1;min-height:0;width:100%;cursor:crosshair}
+.constellation line{stroke:#ffffff22;stroke-width:.5;stroke-dasharray:1.5 1.5}
+.constellation line.on{stroke:#d9d2ff;stroke-width:.9;stroke-dasharray:none;filter:drop-shadow(0 0 1px #b9afff)}
+.constellation .hit{fill:transparent}
+.constellation .ring{fill:none;stroke:#ffffff40;stroke-width:.4}
+.constellation .core{fill:#8f88c8}
+.constellation text{font:600 3.4px var(--mono);fill:#cfc9ff;text-anchor:middle;pointer-events:none}
+.constellation .star.done .core{fill:#fff4b8}.constellation .star.done .ring{stroke:#ffe9a0}
+.constellation .star.next .core{fill:#ffd36a}.constellation .star.next .ring{stroke:#ffd36a;stroke-width:.7;animation:rpulse 1s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.constellation .star.wrong .ring{animation:rwrong .45s}   /* never animate the star's own transform: it is what positions it */
+@keyframes rpulse{50%{transform:scale(1.35);opacity:.6}}
+@keyframes rwrong{0%,60%{stroke:#ff6a5a;stroke-width:1.2}100%{}}
