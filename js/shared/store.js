@@ -1,12 +1,10 @@
-// Hand-off between the converter and the scene: one sprite clip kept in this browser only.
+// Hand-off between the workshop and the scene: one sprite clip kept in this browser only.
+import { readJson, writeJson, removeKey } from './storage.js';
+
 const KEY = 'studio.customClip.v1';
-export function saveCustomClip(clip) {
-  try { localStorage.setItem(KEY, JSON.stringify(clip)); return true; } catch (e) { return false; }
-}
+export const saveCustomClip = (clip) => writeJson(KEY, clip);
 export function loadCustomClip() {
-  try {
-    const c = JSON.parse(localStorage.getItem(KEY) || 'null');
-    return c && c.dataUrl && c.frames > 0 && c.cols > 0 ? c : null;
-  } catch (e) { return null; }
+  const c = readJson(KEY, null);
+  return c && c.dataUrl && c.frames > 0 && c.cols > 0 ? c : null;
 }
-export function clearCustomClip() { try { localStorage.removeItem(KEY); } catch (e) { /* nothing stored */ } }
+export const clearCustomClip = () => removeKey(KEY);

@@ -4,7 +4,7 @@
 
 - `game.html`：对战（双人同屏轮流，8 回合）
 - `index.html`：场景预览（伪 3D 视差、灯光、角色动画、可改文字的界面）
-- `convert.html`：转换与检查（还原像素格、去背景、调色板、sprite sheet 导出、逐帧检查）
+- `workshop.html`：像素工坊（还原像素格、去背景、调色板、逐帧修改、sprite sheet 导出）。`convert.html` 只是跳转到这里的旧地址
 
 ## 改内容不用改代码
 
@@ -14,19 +14,31 @@
 ## 代码结构
 
 ```
-js/game/rules.js       游戏规则：出题、评分、结算（纯函数，有测试）
-js/game/stage.js       对战场景：按结算事件播放火球、冰盾、闪电、受击
-js/game/main.js        对战页的回合流程
-js/scene/renderer.js   WebGL 绘制，不知道任何角色
-js/scene/main.js       读数据、每帧生成绘制列表、控件
-js/scene/hud.js        界面文字和技能卡
-js/convert/pixelate.js 检测像素格、每格取主色
-js/convert/background.js 去背景
-js/convert/palette.js  整套帧共用的调色板
-js/convert/pipeline.js 唯一的转换流程，预览和导出都走它
-js/convert/main.js     转换页的界面
-js/shared/store.js     转换页把 sheet 交给场景页（只存在本机浏览器）
+js/game/rules.js         游戏规则：出题、评分、结算（纯函数，有测试）
+js/game/stage.js         对战场景：按结算事件播放火球、冰盾、闪电、受击
+js/game/main.js          对战页的回合流程
+js/scene/renderer.js     WebGL 绘制，不知道任何角色
+js/scene/main.js         场景预览页：施法演示和各种控件
+js/scene/hud.js          界面文字和技能卡
+js/shared/sceneDraw.js   两个页面共用的场景绘制：载入贴图、每种图层的绘制、鼠标视差
+js/shared/scenes.js      场景列表、当前场景、载入场景数据
+js/shared/fx.js          火光、雾、闪烁和动画帧率的设置（按场景记在本机浏览器）
+js/shared/storage.js     不会出错的 localStorage 读写
+js/shared/store.js       像素工坊把 sheet 交给场景页（只存在本机浏览器）
+js/shared/fullscreen.js  全屏按钮
+js/shared/util.js        小工具：$、clamp、lerp、esc 等
+js/workshop/main.js      像素工坊的界面
+js/workshop/convert.js   唯一的转换流程，预览和导出都走它
+js/workshop/engine-worker.js  在后台线程跑两个转换引擎（Pixel Snapper、unfake）
+js/workshop/background.js 去背景
+js/workshop/palette.js   整套帧共用的调色板
+js/workshop/image.js     图片小工具
+js/workshop/persist.js   工坊的自动保存
+tools/terrace/           做月下石台图层时用的一次性脚本，见里面的 README
 ```
+
+图层在 JSON 里用标记说明自己是什么，代码按标记画，不认图层的 id：
+`actor`（红法师）、`projectile`（火球）、`shield`（冰盾）、`anim`（火盆）、`mage: 0/1`（属于哪个法师，跟着法师移动、闪白、倒下）、`shadow`（法师的影子）。
 
 ## 本地运行
 

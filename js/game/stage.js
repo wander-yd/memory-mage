@@ -1,12 +1,10 @@
 // Battle stage: draws the arena and plays back the event list produced by rules.resolveRound.
 // Either mage can cast a fireball, raise a shield, take a hit or fall. Mage 0 is the red mage, mage 1 the blue one.
 import { createRenderer } from '../scene/renderer.js';
-import { loadSceneData, loadLayer, torchCalls, fx, flickVal, fogOf } from '../shared/scenes.js';
-
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const lerp = (a, b, t) => a + (b - a) * t;
-const ease = (t) => t * t * (3 - 2 * t);
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+import { loadSceneData } from '../shared/scenes.js';
+import { flickVal } from '../shared/fx.js';
+import { loadSceneTextures, torchCalls, layerCall, mageLook, spriteOf, loopFrame, pointerTarget } from '../shared/sceneDraw.js';
+import { clamp, lerp, ease, wait } from '../shared/util.js';
 
 export async function createBattleStage({ stage, canvas, overlay }) {
   const { scene, actor } = await loadSceneData();
@@ -14,19 +12,9 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   const R = createRenderer(canvas, scene);
   if (!R) throw new Error('这个浏览器不支持 WebGL');
   const [W, H] = scene.size, M = scene.mages, ctx = overlay.getContext('2d');
-  const L = Object.fromEntries(scene.layers.map((l) => [l.id, l]));
   const idle = actor.clips.idle, cast = actor.clips.cast;
-  const jobs = [];
-  for (const l of scene.layers) {
-    jobs.push(...loadLayer(R, l));
-  }
-  const tex = {};
-  jobs.push(R.loadTexture(scene.lights.fireBaked).then((t) => { tex.fire = t; }), R.loadTexture(scene.lights.shieldBaked).then((t) => { tex.shield = t; }));
-  for (const c of [idle, cast]) {
-    jobs.push(R.loadTexture(c.sheet, !!c.pixel).then((t) => { c.tex = t; }));
-    if (c.fx) jobs.push(R.loadTexture(c.fx).then((t) => { c.fxTex = t; }));
-  }
-  await Promise.all(jobs);
+  const shieldLayer = scene.layers.find((l) => l.shield), fireLayer = scene.layers.find((l) => l.projectile);
+  const tex = await loadSceneTextures(R, scene, scene.layers, actor);
 
   const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const S = {
@@ -64,14 +52,13 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   function draw() {
     const now = performance.now(), calls = [], P = scene.projectile.pivot;
     const pulse = S.anim ? Math.sin(now * 0.0022) : 0;
-    const beat = S.anim && Math.floor(now / 620) % 2 === 1;
     const redCasting = S.redCastT0 > 0;
     const pose = S.ball ? ballPose(S.ball) : null;
 
     const shieldCall = (who) => {
-      if (S.shield[who] <= 0.01) return;
+      if (!shieldLayer || S.shield[who] <= 0.01) return;
       const sh = scene.shield, foot = M[who].foot, s = sh.scale[who];
-      calls.push({ tex: L.shield.tex, depth: M[who].depth, pivot: sh.pivot, scale: s,
+      calls.push({ tex: shieldLayer.tex, depth: M[who].depth, pivot: sh.pivot, scale: s,
         shift: [foot[0] - sh.pivot[0], foot[1] - sh.pivot[1]], alpha: S.shield[who] * (1 + 0.07 * pulse + 1.2 * S.shieldHit[who]) });
     };
     const mageAlpha = (who) => 1 - 0.55 * S.ko[who];
@@ -85,36 +72,36 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     if (fl) { live = Math.max(live, 1 - (now - fl.t0) / 350); lightAt = M[fl.who].floor; mul = 3; }
     const light = { fireTex: tex.fire, shieldTex: tex.shield, baked, live,
       shield: S.shield[1] * (1 + 0.15 * pulse + 1.5 * S.shieldHit[1]), mul, at: lightAt, color: scene.lights.fireColor, floorTop: scene.lights.floorTop };
-    const rs = { depth: actor.depth, shift: mageShift(0), whiten: S.hit[0], alpha: mageAlpha(0), tint: M[0].tint, look: M[0].look, fog: fogOf(M[0].fog) };
-    // layers are drawn far to near in the order data/scene.json lists them; mages slot in between
+    const rs = { depth: actor.depth, shift: mageShift(0), whiten: S.hit[0], alpha: mageAlpha(0), ...mageLook(scene, 0) };
+    // Layers are drawn far to near in the order the scene JSON lists them. Each mage's shield is drawn
+    // right after that mage, so the shield layer's own slot is skipped. Mage layers follow their mage:
+    // they sit at the mage's depth and move, flash and fade with it.
     for (const l of scene.layers) {
-      if (l.id === 'shield' || l.id === 'blueShadow') continue;                       // drawn right after each mage
-      if (l.id === 'blue') {
-        const bs = L.blue.sprite;
-        if (L.blueShadow) calls.push({ tex: L.blueShadow.tex, depth: M[1].depth, shift: [mageShift(1)[0], 0], alpha: 1 - 0.5 * S.ko[1] });
-        calls.push({ tex: L.blue.tex, depth: M[1].depth, sprite: bs ? { rect: bs.rect, cols: bs.cols, rows: bs.rows, frame: S.anim ? Math.floor(now / 1000 * (bs.fps || 8)) % bs.frames : 0 } : null, bob: beat && !S.ko[1] ? L.blue.bob : null, shift: mageShift(1), whiten: S.hit[1], alpha: mageAlpha(1), tint: M[1].tint, look: M[1].look, fog: fogOf(M[1].fog) });
-        shieldCall(1);
-      } else if (l.id === 'redShadow') {
-        calls.push({ tex: L.redShadow.tex, depth: M[0].depth, shift: [mageShift(0)[0], 0], alpha: 1 - 0.5 * S.ko[0] });
-      } else if (l.actor) {
+      if (l.shield) continue;
+      if (l.actor) {
         if (redCasting) {
-          const f = Math.min(cast.frames - 1, Math.floor((now - S.redCastT0) / (1000 / cast.fps)));
-          const sprite = { rect: cast.rect, cols: cast.cols, rows: cast.rows, frame: f };
+          const sprite = spriteOf(cast, Math.min(cast.frames - 1, Math.floor((now - S.redCastT0) / (1000 / cast.fps))));
           calls.push({ ...rs, tex: cast.tex, sprite });
           if (cast.fxTex) calls.push({ ...rs, tex: cast.fxTex, sprite, whiten: 0 });
         } else {
-          const f = S.anim && !S.ko[0] ? Math.floor(now / 1000 * idle.fps) % idle.frames : 0;
-          calls.push({ ...rs, tex: idle.tex, sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
+          calls.push({ ...rs, tex: idle.tex, sprite: spriteOf(idle, loopFrame(idle, now, S.anim && !S.ko[0])) });
         }
         shieldCall(0);
       } else if (l.projectile) {
-        if (pose) calls.push({ tex: L.fire.tex, depth: pose.depth, pivot: P, scale: pose.scale, flip: S.ball.who === 1,
+        if (pose) calls.push({ tex: fireLayer.tex, depth: pose.depth, pivot: P, scale: pose.scale, flip: S.ball.who === 1,
           shift: [pose.center[0] - P[0], pose.center[1] - P[1]], alpha: S.ball.k > 0.95 ? (1 - S.ball.k) * 20 : 1 });
       } else if (l.anim) {
         calls.push(...torchCalls(l, now, S.anim));
+      } else if (l.mage != null) {
+        const who = l.mage, c = layerCall(scene, l, now, S.anim, light);
+        c.depth = M[who].depth;
+        if (l.shadow) { c.shift = [mageShift(who)[0], 0]; c.alpha = 1 - 0.5 * S.ko[who]; calls.push(c); continue; }
+        Object.assign(c, { shift: mageShift(who), whiten: S.hit[who], alpha: mageAlpha(who) });
+        if (S.ko[who]) delete c.bob;                                                   // a fallen mage stops bobbing
+        calls.push(c);
+        if (who === 1) shieldCall(1);
       } else {
-        calls.push({ tex: l.tex, dep: l.depTex, depth: l.depth, margin: l.margin, add: l.add, light: l.lit ? light : null, fog: fogOf(l.fog),
-          alpha: (l.flicker && S.anim ? 1 + l.flicker * flickVal(now) : 1) * (l.firelight ? fx.lightK : 1) });
+        calls.push(layerCall(scene, l, now, S.anim, light));
       }
     }
     R.render({ off: offPx(), time: now / 1000, anim: S.anim, flick: S.anim ? flickVal(now) : 0 }, calls);
@@ -178,24 +165,26 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     S.cur[0] += dx * 0.06; S.cur[1] += dy * 0.06;
     draw(); requestAnimationFrame(tick);
   }
-  stage.addEventListener('pointermove', (e) => {
-    const r = stage.getBoundingClientRect();
-    S.target = [clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1), clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1)];
-  });
+  stage.addEventListener('pointermove', (e) => { S.target = pointerTarget(stage, e); });
   stage.addEventListener('pointerleave', () => { S.target = [0, 0]; });
   requestAnimationFrame(tick);
 
   // ---------- animation helpers ----------
+  // reset()/newRound() bump the epoch; anything started before then stops touching the state.
+  let epoch = 0;
   const tween = (ms, fn) => new Promise((res) => {
-    const t0 = performance.now();
-    (function step(now) { const k = Math.min(1, (now - t0) / ms); fn(k); if (k < 1) requestAnimationFrame(step); else res(); })(t0);
+    const t0 = performance.now(), my = epoch;
+    (function step(now) {
+      if (my !== epoch) { res(); return; }
+      const k = Math.min(1, (now - t0) / ms); fn(k); if (k < 1) requestAnimationFrame(step); else res();
+    })(t0);
   });
   const float = (who, text, color, size = 46, ms = 1300, dy = 0) =>
     S.floaters.push({ text, color, size: who === 0 ? size : Math.round(size * 0.75), ms, t0: performance.now(), depth: M[who].depth, at: [M[who].head[0], M[who].head[1] - 20 + dy] });
   const flashMage = (who) => tween(320, (k) => { S.hit[who] = k < 0.25 ? k / 0.25 : 1 - (k - 0.25) / 0.75; });
 
   async function castFireball(e, speed) {
-    const who = e.who;
+    const who = e.who, my = epoch, gone = () => my !== epoch;
     if (who === 0) {
       S.redCastT0 = performance.now();
       const relMs = cast.beats.release * 1000 / cast.fps, a = cast.beats.chargeFrom * 1000 / cast.fps, b = cast.beats.chargeTo * 1000 / cast.fps;
@@ -203,21 +192,25 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     } else {
       await tween(650 / speed, (k) => { S.charge[1] = k; });
     }
+    if (gone()) return;
     S.charge[who] = 0; S.ball = { who, k: 0 };
     await tween(460 / speed, (k) => { S.ball.k = k; });
+    if (gone()) return;
     S.ball = null;
     const t = e.target;
     S.flashes.push({ who: t, t0: performance.now(), blocked: e.blocked > 0 && e.dealt === 0 });
     if (e.blocked > 0) tween(400, (k) => { S.shieldHit[t] = 1 - k; });
     if (e.dealt > 0) { float(t, '-' + e.dealt, '#ffd27a', 58); flashMage(t); }
     if (e.blocked > 0) float(t, '挡 ' + e.blocked, '#9fd0ff', 34, 1300, 46);
-    if (e.reflected > 0) { await wait(250 / speed); float(who, '反伤 -' + e.reflected, '#9fd0ff', 40); flashMage(who); }
-    if (who === 0) setTimeout(() => { S.redCastT0 = 0; }, Math.max(0, (cast.frames - cast.beats.release) * 1000 / cast.fps - 460) / speed);
+    if (e.reflected > 0) { await wait(250 / speed); if (gone()) return; float(who, '反伤 -' + e.reflected, '#9fd0ff', 40); flashMage(who); }
+    if (who === 0) setTimeout(() => { if (!gone()) S.redCastT0 = 0; }, Math.max(0, (cast.frames - cast.beats.release) * 1000 / cast.fps - 460) / speed);
   }
 
-  /** Play one round's events. onHp(hp) is called whenever health changes. */
+  /** Play one round's events. onHp(hp) is called whenever health changes. Stops early if reset() is called. */
   async function play(events, { onHp = () => {}, speed = 1 } = {}) {
+    const my = epoch;
     for (const e of events) {
+      if (my !== epoch) return;
       if (e.t === 'shield') {
         float(e.who, '冰盾 +' + e.defense, '#9fd0ff', 40);
         await tween(500 / speed, (k) => { S.shield[e.who] = k; });
@@ -227,7 +220,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
         float(e.who, '先攻 ' + e.initiative, '#e9f3ff', 40);
         await wait(650 / speed);
       } else if (e.t === 'cast') {
-        await castFireball(e, speed); onHp(e.hp); await wait(650 / speed);
+        await castFireball(e, speed); if (my !== epoch) return; onHp(e.hp); await wait(650 / speed);
       } else if (e.t === 'fizzle') {
         float(e.who, '无法出手', '#c9c9d6', 38); await wait(800 / speed);
       } else if (e.t === 'ko') {
@@ -235,11 +228,11 @@ export async function createBattleStage({ stage, canvas, overlay }) {
         await tween(600 / speed, (k) => { S.ko[e.who] = k; });
       }
     }
-    if (S.redCastT0) await wait(900 / speed);
+    if (my === epoch && S.redCastT0) await wait(900 / speed);
   }
 
   /** Start of a new round: shields last one round only. */
-  function newRound() { S.shield = [0, 0]; S.shieldHit = [0, 0]; S.charge = [0, 0]; S.ball = null; S.redCastT0 = 0; }
+  function newRound() { epoch++; S.shield = [0, 0]; S.shieldHit = [0, 0]; S.charge = [0, 0]; S.ball = null; S.redCastT0 = 0; }
   function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; }
   return { play, newRound, reset, setAnim(v) { S.anim = v; } };
 }

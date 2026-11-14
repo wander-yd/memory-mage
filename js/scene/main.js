@@ -3,12 +3,10 @@ import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
-import { loadSceneData, mountScenePicker, loadLayer, torchCalls, saveFps, clearFps, fx, saveFx, clearFx, flickVal, fogOf, sceneFx } from '../shared/scenes.js';
-
-const $ = (id) => document.getElementById(id);
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const lerp = (a, b, t) => a + (b - a) * t;
+import { loadSceneData, mountScenePicker, currentSceneId } from '../shared/scenes.js';
+import { fx, sceneFx, saveFx, clearFx, saveFps, clearFps, flickVal } from '../shared/fx.js';
+import { loadSceneTextures, torchCalls, layerCall, mageLook, spriteOf, loopFrame, pointerTarget } from '../shared/sceneDraw.js';
+import { $, clamp, lerp, sstep, esc } from '../shared/util.js';
 
 async function boot() {
   mountScenePicker($('scenePick'));
@@ -22,22 +20,17 @@ async function boot() {
 
   // ---------- load everything ----------
   const layers = scene.layers.map((l) => ({ ...l, on: true }));
-  const byId = Object.fromEntries(layers.map((l) => [l.id, l]));
+  const fireLayer = layers.find((l) => l.projectile), shieldLayer = layers.find((l) => l.shield);
   const custom = loadCustomClip();
-  const jobs = [];
-  for (const l of layers) {
-    jobs.push(...loadLayer(R, l));
-  }
-  const L = scene.lights, tex = {};
-  jobs.push(R.loadTexture(L.fireBaked).then((t) => { tex.fire = t; }), R.loadTexture(L.shieldBaked).then((t) => { tex.shield = t; }));
-  for (const [name, clip] of Object.entries(actor.clips)) {
-    jobs.push(R.loadTexture(clip.sheet, !!clip.pixel).then((t) => { clip.tex = t; }));
-    if (clip.fx) jobs.push(R.loadTexture(clip.fx).then((t) => { clip.fxTex = t; }));
-    clip.name = name;
-  }
-  if (custom) jobs.push(R.loadTexture(custom.dataUrl, true).then((t) => { custom.tex = t; }).catch(() => { custom.failed = true; }));
-  try { await Promise.all(jobs); } catch (e) {
-    stage.innerHTML = '<p class="fail">图层没有加载出来（' + e.message + '）。请刷新页面再试。</p>'; return;
+  const L = scene.lights;
+  let tex;
+  try {
+    [tex] = await Promise.all([
+      loadSceneTextures(R, scene, layers, actor),
+      custom ? R.loadTexture(custom.dataUrl, true).then((t) => { custom.tex = t; }).catch(() => { custom.failed = true; }) : null,
+    ]);
+  } catch (e) {
+    stage.innerHTML = '<p class="fail">图层没有加载出来（' + esc(e.message) + '）。请刷新页面再试。</p>'; return;
   }
 
   // ---------- state ----------
@@ -54,6 +47,28 @@ async function boot() {
   }
 
   // ---------- draw list ----------
+  // Floor light for this frame: baked fire glow while charging, a live glow following the fireball, shield glow.
+  function floorLight(now, castVis, pulse) {
+    const fOn = fireLayer && fireLayer.on && castVis ? 1 : 0, lt = S.flash > 0 ? 1 : S.fireT;
+    const chargeMul = S.casting && !S.released ? 1.4 * S.charge : 1 + 0.5 * S.charge + (S.anim ? 0.06 * Math.sin(now * 0.013) : 0);
+    return { fireTex: tex.fire, shieldTex: tex.shield,
+      baked: fOn * (1 - sstep(0, 0.12, S.fireT)) * chargeMul,
+      live: Math.max(fOn * sstep(0, 0.12, S.fireT) * (1 - sstep(0.93, 1, S.fireT)), S.flash),
+      shield: shieldLayer && shieldLayer.on ? 1 + 0.15 * pulse + 1.5 * S.flash : 0,
+      mul: 1 + 2.5 * S.flash, at: [lerp(L.fireFrom[0], L.fireTo[0], lt), lerp(L.fireFrom[1], L.fireTo[1], lt)],
+      color: L.fireColor, floorTop: L.floorTop };
+  }
+  function actorCalls(now, castVis) {
+    const look = mageLook(scene, 0), depth = actor.depth;
+    if (!castVis && S.useCustom) {
+      return [{ tex: custom.tex, depth, ...look, sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: loopFrame(custom, now, S.anim, custom.fps) } }];
+    }
+    if (!castVis) return [{ tex: idle.tex, depth, ...look, sprite: spriteOf(idle, loopFrame(idle, now, S.anim)) }];
+    const sprite = spriteOf(cast, S.casting ? Math.min(cast.frames - 1, Math.floor(S.castE / frameMs)) : cast.holdFrame);
+    const out = [{ tex: cast.tex, depth, sprite, ...look }];
+    if (S.casting && cast.fxTex) out.push({ tex: cast.fxTex, depth, sprite });
+    return out;
+  }
   function draw() {
     const now = performance.now();
     S.flash = S.flashT0 ? Math.exp(-(now - S.flashT0) / 170) : 0;
@@ -61,47 +76,18 @@ async function boot() {
     const castVis = S.casting || S.fireT > 0.001;
     const fireVis = S.casting ? S.released : S.fireT > 0.001;
     const pulse = S.anim ? Math.sin(now * 0.0022) : 0;
+    const light = floorLight(now, castVis, pulse);
     const calls = [];
     for (const l of layers) {
       if (!l.on) continue;
-      if (l.actor) {
-        if (!castVis && S.useCustom) {
-          const n = custom.frames, f = S.anim ? Math.floor(now / 1000 * custom.fps) % n : 0;
-          calls.push({ tex: custom.tex, depth: actor.depth, tint: scene.mages[0].tint, look: scene.mages[0].look, fog: fogOf(scene.mages[0].fog), sprite: { rect: customRect(), cols: custom.cols, rows: custom.rows, frame: f } });
-        } else if (!castVis) {
-          const f = S.anim ? Math.floor(now / 1000 * idle.fps) % idle.frames : 0;
-          calls.push({ tex: idle.tex, depth: actor.depth, tint: scene.mages[0].tint, look: scene.mages[0].look, fog: fogOf(scene.mages[0].fog), sprite: { rect: idle.rect, cols: idle.cols, rows: idle.rows, frame: f } });
-        } else {
-          const f = S.casting ? Math.min(cast.frames - 1, Math.floor(S.castE / frameMs)) : cast.holdFrame;
-          const sprite = { rect: cast.rect, cols: cast.cols, rows: cast.rows, frame: f };
-          calls.push({ tex: cast.tex, depth: actor.depth, sprite, tint: scene.mages[0].tint, look: scene.mages[0].look, look: scene.mages[0].look, fog: fogOf(scene.mages[0].fog) });
-          if (S.casting && cast.fxTex) calls.push({ tex: cast.fxTex, depth: actor.depth, sprite });
-        }
-        continue;
-      }
+      if (l.actor) { calls.push(...actorCalls(now, castVis)); continue; }
       if (l.anim) { calls.push(...torchCalls(l, now, S.anim)); continue; }
-      const c = { tex: l.tex, dep: l.depTex, depth: l.depth, margin: l.margin, add: l.add };
-      if (l.sprite) c.sprite = { rect: l.sprite.rect, cols: l.sprite.cols, rows: l.sprite.rows, frame: S.anim ? Math.floor(now / 1000 * (l.sprite.fps || 8)) % l.sprite.frames : 0 };
-      if (l.flicker && S.anim) c.alpha = 1 + l.flicker * flickVal(now);
-      if (l.firelight) c.alpha = (c.alpha ?? 1) * fx.lightK;
-      if (l.mage != null && scene.mages[l.mage].tint && !l.shadow) { c.tint = scene.mages[l.mage].tint; c.look = scene.mages[l.mage].look; }
-      c.fog = fogOf(l.mage != null ? scene.mages[l.mage].fog : l.fog);
-      if (l.bob && S.anim && Math.floor(now / l.bob.ms) % 2 === 1) c.bob = l.bob;
+      const c = layerCall(scene, l, now, S.anim, light);
       if (l.pulse) { c.alpha = 1 + l.pulse * pulse + 0.9 * S.flash; c.burst = { amount: S.flash, at: P.impactAt }; }
       if (l.projectile) {
         c.depth = lerp(P.depthFrom, P.depthTo, S.fireT);
         c.shift = [S.fireT * P.travel[0], S.fireT * P.travel[1]];
         c.alpha = (fireVis ? 1 : 0) * (1 - sstep(0.93, 1, S.fireT)) * (1 + 0.6 * S.charge);
-      }
-      if (l.lit) {
-        const fOn = byId.fire.on && castVis ? 1 : 0, lt = S.flash > 0 ? 1 : S.fireT;
-        const chargeMul = S.casting && !S.released ? 1.4 * S.charge : 1 + 0.5 * S.charge + (S.anim ? 0.06 * Math.sin(now * 0.013) : 0);
-        c.light = { fireTex: tex.fire, shieldTex: tex.shield,
-          baked: fOn * (1 - sstep(0, 0.12, S.fireT)) * chargeMul,
-          live: Math.max(fOn * sstep(0, 0.12, S.fireT) * (1 - sstep(0.93, 1, S.fireT)), S.flash),
-          shield: byId.shield.on ? 1 + 0.15 * pulse + 1.5 * S.flash : 0,
-          mul: 1 + 2.5 * S.flash, at: [lerp(L.fireFrom[0], L.fireTo[0], lt), lerp(L.fireFrom[1], L.fireTo[1], lt)],
-          color: L.fireColor, floorTop: L.floorTop };
       }
       calls.push(c);
     }
@@ -138,8 +124,7 @@ async function boot() {
 
   // ---------- controls ----------
   function point(e) {
-    const r = stage.getBoundingClientRect();
-    S.target = [clamp(((e.clientX - r.left) / r.width - 0.5) * 2, -1, 1), clamp(((e.clientY - r.top) / r.height - 0.5) * 2, -1, 1)];
+    S.target = pointerTarget(stage, e);
     S.lastInput = performance.now(); $('hint').classList.add('gone');
   }
   stage.addEventListener('pointermove', point); stage.addEventListener('pointerdown', point);
@@ -189,7 +174,7 @@ async function boot() {
       const lab = document.createElement('label'); lab.className = 'ctl';
       lab.innerHTML = `${l.name}<input type="range" min="1" max="24" step="1" value="${l.anim.fps}" aria-label="${l.name} 帧率"><output class="num">${l.anim.fps} 帧/秒</output>`;
       const input = lab.querySelector('input'), out = lab.querySelector('output');
-      const set = (v) => { l.anim.fps = v; input.value = v; out.textContent = v + ' 帧/秒'; saveFps(l.id, v); };
+      const set = (v) => { l.anim.fps = v; input.value = v; out.textContent = v + ' 帧/秒'; saveFps(currentSceneId(), l.id, v); };
       input.addEventListener('input', () => {
         const v = +input.value;
         if ($('fpsLink').checked) inputs.forEach((x) => x.set(v)); else set(v);
@@ -202,23 +187,22 @@ async function boot() {
       const lab = document.createElement('label'); lab.className = 'ctl';
       lab.innerHTML = `${label}<input type="range" min="${lo}" max="${hi}" step="${step}" value="${fx[key]}" aria-label="${label}"><output class="num">${fx[key].toFixed(2)}×</output>`;
       const input = lab.querySelector('input'), out = lab.querySelector('output');
-      input.addEventListener('input', () => { saveFx(key, +input.value); out.textContent = (+input.value).toFixed(2) + '×'; draw(); });
+      input.addEventListener('input', () => { saveFx(currentSceneId(), key, +input.value); out.textContent = (+input.value).toFixed(2) + '×'; draw(); });
       $('fpsRows').appendChild(lab);
       return () => { input.value = sceneFx[key]; out.textContent = sceneFx[key].toFixed(2) + '×'; };
     });
     if (!inputs.length) $('fpsLink').closest('label').hidden = true;
-    $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(); clearFx(); fxSliders.forEach((r) => r()); draw(); });
+    $('fpsReset').addEventListener('click', () => { inputs.forEach((x) => x.reset()); clearFps(currentSceneId()); clearFx(currentSceneId()); fxSliders.forEach((r) => r()); draw(); });
   }
 
   wireHud(mountHud($('hud')));
   draw(); requestAnimationFrame(tick);
 }
 
-boot().catch((e) => { document.getElementById('stage').innerHTML = '<p class="fail">加载失败：' + e.message + '</p>'; });
+boot().catch((e) => { $('stage').innerHTML = '<p class="fail">加载失败：' + esc(e.message) + '</p>'; });
 
 // The preview page binds the HUD to the form under the scene.
 function wireHud(hud) {
-  const $ = (id) => document.getElementById(id);
   const int = (id, lo, hi) => Math.max(lo, Math.min(hi, parseInt($(id).value, 10) || lo));
   const sync = () => {
     ['A', 'B'].forEach((p, i) => { hud.setHp(i, int('hp' + p, 0, 100)); hud.setName(i, $('name' + p).value); });

@@ -3,8 +3,8 @@ import { blank, clone, fromDrawable, toCanvas, toBlob, crop, padBottomCentre, fl
 import { engineStatus, convertFrames } from './convert.js';
 import * as store from './persist.js';
 import { saveCustomClip } from '../shared/store.js';
+import { $ } from '../shared/util.js';
 
-const $ = (id) => document.getElementById(id);
 const S = { src: null, srcName: 'sprite', frames: [], cur: 0, tool: 'pencil', colour: [210, 168, 90], playing: true, pf: 0, last: 0, busy: false, engines: {} };
 const frame = () => S.frames[S.cur];
 const say = (t) => { $('msg').textContent = t || ''; };

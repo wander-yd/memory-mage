@@ -3,18 +3,18 @@ import { BUDGET, RECALL_SECONDS, SPELLS, makeTasks, validAllocation, scoreTask, 
 import { createBattleStage } from './stage.js';
 import { mountScenePicker } from '../shared/scenes.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
-mountScenePicker(document.getElementById('scenePick'));
-mountFullscreen(document.getElementById('fsbox'), document.getElementById('fsBtn'));
 import { mountHud } from '../scene/hud.js';
+import { $, esc } from '../shared/util.js';
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+mountScenePicker($('scenePick'));
+mountFullscreen($('fsbox'), $('fsBtn'));
 const view = $('view');
 const params = new URLSearchParams(location.search);
 const SPEED = Math.max(1, Math.min(50, Number(params.get('speed')) || 1));   // for testing: shortens every timer
 const NAMES = ['玩家 A', '玩家 B'], SIDE = ['红法师 · 近处', '蓝法师 · 远处'];
 
-const G = { round: 1, player: 0, hp: [MAX_HP, MAX_HP], scores: [null, null], log: [], timer: 0 };
+// game counts restarts, so work that was waiting (the battle animation) can tell it belongs to an old game.
+const G = { game: 0, round: 1, player: 0, hp: [MAX_HP, MAX_HP], scores: [null, null], log: [], timer: 0 };
 let stage = null;
 const hud = mountHud($('hud'), { deck: false });
 
@@ -174,7 +174,9 @@ async function battle() {
   const hpBefore = [...G.hp];
   const r = resolveRound(G.hp, [G.scores[0].flat, G.scores[1].flat]);
   view.innerHTML = `<div class="stack center"><div class="eyebrow">第 ${G.round} 回合 · 战斗</div><h2 class="title">${r.simultaneous ? '先攻相同，双方同时出手' : `${NAMES[r.order[0]]} 先攻`}</h2><p class="muted">看上面的战场……</p></div>`;
+  const game = G.game;
   if (stage) await stage.play(r.events, { speed: SPEED, onHp: (hp) => hp.forEach((v, i) => hud.setHp(i, v)) });
+  if (game !== G.game) return;                       // restarted while the battle was playing
   G.hp = r.hp; syncHud();
   const lines = r.events.map(describe).filter(Boolean);
   G.log.push({ round: G.round, lines });
@@ -201,7 +203,7 @@ async function battle() {
 }
 
 function restart() {
-  stopTimer(); Object.assign(G, { round: 1, player: 0, hp: [MAX_HP, MAX_HP], scores: [null, null], log: [] });
+  stopTimer(); Object.assign(G, { game: G.game + 1, round: 1, player: 0, hp: [MAX_HP, MAX_HP], scores: [null, null], log: [] });
   if (stage) stage.reset(); handoff();
 }
 
@@ -218,6 +220,5 @@ $('animBtn').addEventListener('click', () => {
 
 handoff();
 createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
-  .then((s) => { stage = s; window.__duel.stage = s; })
+  .then((s) => { stage = s; })
   .catch((e) => { $('stage').insertAdjacentHTML('beforeend', `<p class="fail" style="position:absolute;inset:auto 0 0 0;background:#000a">场景没有加载出来（${esc(e.message)}），游戏仍然可以玩。</p>`); });
-window.__duel = { G };
