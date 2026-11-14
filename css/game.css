@@ -42,6 +42,35 @@
 .rules{display:flex;flex-direction:column;gap:8px;max-width:75ch}
 .rules ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 summary{cursor:pointer}
-/* in full screen the duel controls float over the bottom of the picture */
-.fsbox:fullscreen .duel-panel,.fsbox.pseudo-fs .duel-panel{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:min(900px,94vw);max-height:42dvh;min-height:0;overflow:auto;background:#16161cdd;backdrop-filter:blur(6px);z-index:7}
-
+/* One game surface in windowed and full-screen modes. */
+.duel-page main.duel{padding-bottom:16px}
+.duel-page .stage{isolation:isolate}
+.stage-tools{position:absolute;right:12px;top:12%;display:flex;gap:6px;z-index:20}
+.stage-tools button{font-size:clamp(10px,1cqw,14px);padding:4px 9px;background:#12131be8}
+.stage-tools .fsbtn{position:static}
+.game-ui{position:absolute;inset:19% 4% 4%;z-index:10;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.game-ui .duel-panel{width:min(920px,100%);max-height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;pointer-events:auto;background:#16161cf5;box-shadow:0 8px 32px #0008;scrollbar-gutter:stable;font-size:clamp(11px,1.2cqw,14px);padding:clamp(8px,1.5cqw,20px)}
+.game-ui .duel-panel:focus{outline:none}
+.game-ui .title{font-size:clamp(14px,1.8cqw,22px)}
+.game-ui .stack{gap:clamp(6px,1cqw,12px)}
+.game-ui .alloc{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
+.game-ui .spell{padding:8px;gap:6px}
+.game-ui .spell img{width:clamp(24px,3cqw,36px);height:clamp(24px,3cqw,36px)}
+.game-ui .spell .sec{font-size:clamp(18px,2.2cqw,26px)}
+.game-ui button,.game-menu-panel button,.game-ui input{font-size:inherit}
+.game-ui .grid3{grid-template-columns:repeat(3,clamp(32px,5cqw,64px));gap:6px}
+.game-ui .grid3>*{height:clamp(32px,5cqw,64px);font-size:clamp(22px,3cqw,34px)}
+.game-ui .symbols{gap:5px}
+.game-ui .symbols button{width:clamp(30px,4cqw,48px);height:clamp(30px,4cqw,48px);font-size:clamp(20px,2.8cqw,28px)}
+.game-ui .tile{min-width:clamp(60px,8cqw,92px);padding:8px;font-size:clamp(16px,2cqw,24px)}
+.game-ui .tile.digit{min-width:clamp(28px,4cqw,56px);font-size:clamp(20px,2.8cqw,34px)}
+.game-ui .answers{grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr))}
+.game-ui .clock{font-size:clamp(20px,2.5cqw,28px)}
+.game-ui.battle{inset:auto 8% 4%;pointer-events:none}
+.game-ui.battle .duel-panel{width:auto;max-width:100%;padding:8px 18px;background:#16161cbf;pointer-events:none}
+.game-ui.battle .title{font-size:clamp(12px,1.5cqw,18px)}
+.game-menu-screen{position:absolute;inset:0;z-index:30;background:#000b;display:flex;align-items:center;justify-content:center;padding:5%}
+.game-menu-screen[hidden]{display:none}
+.game-menu-panel{width:min(680px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;font-size:clamp(11px,1.2cqw,14px)}
+.game-menu-panel .title{font-size:clamp(16px,1.8cqw,22px)}
+.stage .fail{z-index:1;pointer-events:none;font-size:clamp(10px,1cqw,14px)}

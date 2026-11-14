@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="css/scene.css">
 <link rel="stylesheet" href="css/game.css">
 </head>
-<body>
+<body class="duel-page">
 <header class="topbar">
   <span class="brand">法师对决工作台</span>
   <nav class="tabs" aria-label="工作区"><a href="game.html" aria-current="page">对战</a><a href="index.html">场景预览</a><a href="workshop.html">像素工坊</a></nav>
@@ -21,16 +21,22 @@
     <canvas id="gl" aria-hidden="true"></canvas>
     <canvas id="fx" class="fx" aria-hidden="true"></canvas>
     <div class="hud" id="hud"></div>
-    <button type="button" class="fsbtn" id="fsBtn" title="全屏（F）">全屏</button>
-  </div>
-  <section class="panel duel-panel" id="view" aria-live="polite"></section>
-  </div>
-  <div class="row small muted">
-    <span>同一设备 · 两位玩家轮流 · 8 回合</span>
-    <button type="button" id="restart">重新开始</button>
-    <button type="button" id="animBtn" aria-pressed="true">场景动画</button>
-    <label class="c" for="scenePick">场景<select id="scenePick" style="width:auto"></select></label>
-  </div>
+    <div class="stage-tools">
+      <button type="button" id="menuBtn" aria-haspopup="dialog" aria-controls="gameMenu" aria-expanded="false">菜单</button>
+      <button type="button" class="fsbtn" id="fsBtn" title="全屏（F）">全屏</button>
+    </div>
+    <div class="game-ui" id="gameUi">
+      <section class="panel duel-panel" id="view" aria-live="polite" aria-label="当前游戏步骤"></section>
+    </div>
+    <section class="game-menu-screen" id="gameMenu" role="dialog" aria-modal="true" aria-labelledby="menuTitle" hidden>
+      <div class="panel game-menu-panel">
+        <div class="spread"><h2 class="title" id="menuTitle">游戏菜单</h2><button type="button" id="menuClose">返回游戏</button></div>
+        <p class="muted small">同一设备 · 两位玩家轮流 · 8 回合。学习与回忆计时不会暂停。</p>
+        <div class="row">
+          <button type="button" id="restart">重新开始</button>
+          <button type="button" id="animBtn" aria-pressed="true">场景动画</button>
+          <label class="c" for="scenePick">场景<select id="scenePick" style="width:auto"></select></label>
+        </div>
   <details class="panel">
     <summary><h2 style="display:inline">规则</h2></summary>
     <div class="rules">
@@ -43,7 +49,12 @@
       <p>护盾先就位，然后先攻高的一方先放火球；先攻相同则同时出手。被击倒的一方不能再出手，但同时出手的火球照常生效。反伤也可能击倒施法者。第 8 回合结束后生命高者获胜，相同为平局。</p>
     </div>
   </details>
+      </div>
+    </section>
+  </div>
+  </div>
 </main>
 <script type="module" src="js/game/main.js"></script>
 </body>
 </html>
+
