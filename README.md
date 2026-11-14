@@ -71,6 +71,7 @@ node --test tests/*.test.mjs
 - 第 15 回合突然死亡：回忆不限时；先认领 13 个获胜；10 秒无人认领按认领数→生命→平局结算；战斗与梅花照常。数值在 `SUDDEN_DEATH`。
 - 血条、护盾和增益标记在法术命中时才变化（每个战斗事件带 `after` 状态），动画排队播完后与房主状态对齐。
 - 心跳和房主的回合计时器跑在 Worker 里，不受后台标签页节流；20 秒无回应才判断线，结束画面写明断线原因。
+- 背景音乐：`assets/audio/pixel-clash.mp3`（《Pixel Clash》，Suno 免费版生成，仅限非商业用途，需注明 Suno）。`js/shared/bgm.js` 用 Web Audio 无缝循环、自动跳过结尾静音；浏览器要求第一次点击或按键后才能出声；开关和音量存在 localStorage。
 - 本机测试开关（仅 localhost）：`?debug&fast`、`recall=秒`、`sd=突然死亡回合`、`fakestage`（无 WebGL 时模拟 0.6 秒动画）。
 - 联机用 `vendor/peerjs`（MIT），握手经过 PeerJS 免费公共服务器，游戏数据直接在两个浏览器之间传。
 - 本机测试：同一浏览器开两个标签页，联机方式选「同一浏览器的两个标签页」。`?debug&fast`（仅 localhost）缩短计时并开放测试接口。

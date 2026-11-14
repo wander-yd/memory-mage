@@ -74,3 +74,14 @@ test('answer checking: word/poker ignore case and whitespace, number is exact', 
   assert.ok(!checkAnswer({ type: 'word', value: 'ember' }, 'embers'));
   assert.ok(!checkAnswer({ type: 'poker', value: '7H' }, '7D'));
 });
+
+import { audibleEnd } from '../js/shared/bgm.js';
+test('music loop point skips a silent tail', () => {
+  const rate = 1000, a = new Float32Array(3000), b = new Float32Array(3000);
+  for (let i = 0; i < 2200; i++) a[i] = Math.sin(i) * 0.5;          // channel A sounds until 2.2 s
+  for (let i = 0; i < 2500; i++) b[i] = Math.sin(i) * 0.5;          // channel B until 2.5 s, then silence
+  for (let i = 2500; i < 3000; i++) b[i] = 0.001;                    // a faint hiss below the floor still counts as silence
+  const end = audibleEnd([a, b], rate);
+  assert.ok(end > 2.49 && end < 2.52, 'loops at the last audible sound: ' + end);
+  assert.equal(audibleEnd([new Float32Array(10).fill(0.5)], 1000), 0.01, 'never past the end of the track');
+});

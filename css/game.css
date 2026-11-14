@@ -48,6 +48,7 @@ summary{cursor:pointer}
 .stage-tools{position:absolute;right:12px;top:12%;display:flex;gap:6px;z-index:20}
 .stage-tools button{font-size:clamp(10px,1cqw,14px);padding:4px 9px;background:#12131be8}
 .stage-tools .fsbtn{position:static}
+.stage-tools #musicBtn[aria-pressed=false]{opacity:.55;text-decoration:line-through}
 .game-ui{position:absolute;inset:19% 4% 4%;z-index:10;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .game-ui .duel-panel{width:min(920px,100%);max-height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;pointer-events:auto;background:#16161cf5;box-shadow:0 8px 32px #0008;scrollbar-gutter:stable;font-size:clamp(11px,1.2cqw,14px);padding:clamp(8px,1.5cqw,20px)}
 .game-ui .duel-panel:focus{outline:none}

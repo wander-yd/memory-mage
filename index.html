@@ -24,6 +24,7 @@
     <div class="hud" id="hud"></div>
     <div class="rune-layer" id="runeLayer"></div>
     <div class="stage-tools">
+      <button type="button" id="musicBtn" aria-pressed="true" title="背景音乐开关">音乐</button>
       <button type="button" id="menuBtn" aria-haspopup="dialog" aria-controls="gameMenu" aria-expanded="false">菜单</button>
       <button type="button" class="fsbtn" id="fsBtn" title="全屏">全屏</button>
     </div>
@@ -39,6 +40,7 @@
           <button type="button" id="surrender" disabled>投降</button>
           <button type="button" id="leave">离开房间</button>
           <button type="button" id="animBtn" aria-pressed="true">场景动画</button>
+          <label class="c" for="musicVol">音乐音量<input type="range" id="musicVol" min="0" max="100" step="5" style="width:110px"></label>
           <label class="c" for="scenePick">场景<select id="scenePick" style="width:auto"></select></label>
         </div>
   <details class="panel">
@@ -56,6 +58,7 @@
       </ul>
       <p><b>符文分布</b>（每块板固定 25 个）：第 1 回合 单词 13 · 数字 8 · 扑克 4；之后每回合多 1 张扑克，第 5 回合起固定为 单词 11 · 数字 6 · 扑克 8。扑克的四种花色平均分配，点数 2 到 A 机会均等。</p>
       <p>扑克牌输入「点数 + 花色首字母」，例如 <b>7H</b>、<b>10D</b>、<b>QS</b>、<b>AC</b>，不分大小写。数字必须一位不差。生命值和护盾会保留到下一回合，黑桃加成和星座封印每回合清除。生命值归零的一方输。</p>
+      <p class="muted small">背景音乐：《Pixel Clash》，用 Suno 生成（免费版，仅限非商业用途）。第一次点击或按键后开始播放，可用右上角「音乐」开关，音量在菜单里调。</p>
       <p><b>第 15 回合是突然死亡</b>：回忆不限时间，战斗效果和梅花封印照常；这一回合<b>先认领 13 个</b>符文的人获胜，被打到 0 血直接输；<b>10 秒没有人认领</b>就结算，本回合认领多的人赢，一样多比生命，再一样是平局。</p>
     </div>
   </details>

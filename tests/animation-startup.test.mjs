@@ -84,7 +84,7 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
       mountHud:()=>({setHp(){},setName(){},setRound(){}}),
       mountRuneUi:()=>({show(){},render(){},setBadges(){},showConstellation(){},setClock(){},setStill(){},toast(){},claimResult(){},setCountdown(){},clearInput(){},setNetWarning(){}}),
       newClient:()=>({phase:'WAITING',combat:null,board:null}),reduce:(c)=>({client:c,events:[]}),createMatch(){},
-      hostRoom(){},joinRoom(){},normalizeCode:v=>v,withHeartbeat:v=>v,makeClock(){},steadyInterval:()=>()=>{},SUDDEN_DEATH:{round:15,winCount:13,idleSeconds:10},
+      createBgm:()=>({onChange(){},toggle(){},setVolume(){},setOn(){},state:{on:true}}),hostRoom(){},joinRoom(){},normalizeCode:v=>v,withHeartbeat:v=>v,makeClock(){},steadyInterval:()=>()=>{},SUDDEN_DEATH:{round:15,winCount:13,idleSeconds:10},
       VITALS:{startHp:100,maxHp:100},TIMING:{},
       URLSearchParams,location:{search:'',hostname:'example.com'},window:{addEventListener(){}},
       document:{querySelector:()=>el('tools'),addEventListener(){}},

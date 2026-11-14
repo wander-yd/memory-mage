@@ -7,12 +7,29 @@ import { mountRuneUi } from '../rune/ui.js';
 import { createBattleStage } from './stage.js';
 import { mountScenePicker } from '../shared/scenes.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
+import { createBgm } from '../shared/bgm.js';
 import { mountHud } from '../scene/hud.js';
 import { VITALS, TIMING, SUDDEN_DEATH } from '../rune/config.js';
 import { $, esc } from '../shared/util.js';
 
 mountScenePicker($('scenePick'));
 mountFullscreen($('fsbox'), $('fsBtn'), { key: false });   // F is a letter players type here
+
+// ---------- background music (starts on the first click or key press; settings are remembered) ----------
+const bgm = createBgm({ src: 'assets/audio/pixel-clash.mp3', volume: 0.4 });
+bgm.onChange((s) => {
+  const b = $('musicBtn'), v = $('musicVol');
+  b.setAttribute('aria-pressed', String(s.on));
+  b.textContent = s.failed ? '音乐（无法播放）' : s.on ? '音乐' : '音乐 关';
+  b.disabled = s.failed;
+  if (document.activeElement !== v) v.value = Math.round(s.volume * 100);
+});
+$('musicBtn').addEventListener('click', () => {
+  // If this very click is what just started the music, don't also switch it off.
+  if (bgm.state.on && Date.now() - bgm.state.unlockedAt < 400) return;
+  bgm.toggle();
+});
+$('musicVol').addEventListener('input', (e) => { bgm.setVolume(e.target.value / 100); if (+e.target.value > 0 && !bgm.state.on) bgm.setOn(true); });
 const view = $('view');
 const gameUi = $('gameUi'), menu = $('gameMenu'), menuButton = $('menuBtn');
 let focusBeforeMenu = null;
@@ -40,7 +57,7 @@ document.addEventListener('keydown', (e) => {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 }, true);
-for (const surface of [gameUi, menu, document.querySelector('.stage-tools')]) {
+for (const surface of [gameUi, menu, document.querySelector('.stage-tools')]) {   // (the music unlock listens on window, so these stopPropagation calls don't block it)
   for (const event of ['pointerdown', 'pointermove']) surface.addEventListener(event, (e) => e.stopPropagation());
 }
 /** mode: 'interaction' (full panel), 'bar' (small clickable bar at the bottom, board stays visible), 'idle' (nothing). */
