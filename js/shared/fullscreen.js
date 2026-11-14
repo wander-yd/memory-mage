@@ -31,7 +31,6 @@ export function mountFullscreen(box, button) {
 export function mountStageFit(box) {
   const stage = box.querySelector('.stage');
   if (!stage) return;
-  const panel = box.querySelector('.duel-panel');
   function fit() {
     const full = document.fullscreenElement === box || document.webkitFullscreenElement === box || box.classList.contains('pseudo-fs');
     const viewport = window.visualViewport;
@@ -39,8 +38,7 @@ export function mountStageFit(box) {
     const width = viewport ? viewport.width : window.innerWidth;
     // Document position stays stable while scrolling through preview controls.
     const top = full ? 12 : stage.getBoundingClientRect().top + window.scrollY;
-    const reserve = full && panel ? Math.min(panel.scrollHeight + 2, height * 0.42) + 12 : 0;
-    const availableHeight = Math.max(0, height - top - (full ? 12 : 16) - reserve);
+    const availableHeight = Math.max(0, height - top - (full ? 12 : 16));
     const availableWidth = full ? Math.min(box.clientWidth, width) - 24 : box.clientWidth;
     const fitted = Math.max(0, Math.min(availableWidth, availableHeight * 1672 / 941));
     const value = fitted.toFixed(2) + 'px';
@@ -63,7 +61,6 @@ export function mountStageFit(box) {
     if (header) observer.observe(header);
     const before = box.previousElementSibling;
     if (before) observer.observe(before);
-    if (panel) observer.observe(panel);
   }
   document.fonts?.ready.then(schedule);
   fit();
