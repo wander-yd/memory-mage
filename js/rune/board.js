@@ -40,9 +40,9 @@ function makeNumbers(n, rng) {
   }
   return out;
 }
-function makeCards(n, rng) {
+function makeCards(n, rng, allowed = SUITS.map((s) => s.id)) {
   // Suits are dealt round-robin from a shuffled order; every card on a board is unique.
-  const suits = shuffle(SUITS.map((s) => s.id), rng), seen = new Set(), out = [];
+  const suits = shuffle(allowed, rng), seen = new Set(), out = [];
   while (out.length < n) {                                  // the suit only moves on once a card is accepted, so suits stay even
     const card = `${RANKS[Math.floor(rng() * RANKS.length)]}${suits[out.length % suits.length]}`;
     if (!seen.has(card)) { seen.add(card); out.push(card); }
@@ -55,11 +55,14 @@ function makeCards(n, rng) {
  * { id, coordinate, type, value, claimedBy } for the occupied cells only.
  * The 49-coordinate grid is allCoordinates(); coordinates missing from runes are empty.
  */
-export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0, round = 1) {
+export function generateBoard(seed = (Math.random() * 2 ** 32) >>> 0, round = 1, { suits } = {}) {
   const rng = mulberry32(seed);
   const quotas = { ...mixForRound(round) };
+  // A campaign level can limit which suits appear (teaching one at a time). No suits at all: the poker share is
+  // split between words and numbers, so a board still holds 25 runes.
+  if (suits && !suits.length) { quotas.word += Math.ceil(quotas.poker / 2); quotas.number += Math.floor(quotas.poker / 2); quotas.poker = 0; }
   const values = {
-    word: makeWords(quotas.word, rng), number: makeNumbers(quotas.number, rng), poker: makeCards(quotas.poker, rng),
+    word: makeWords(quotas.word, rng), number: makeNumbers(quotas.number, rng), poker: makeCards(quotas.poker, rng, suits && suits.length ? suits : undefined),
   };
   const items = shuffle(Object.entries(values).flatMap(([type, vs]) => vs.map((value) => ({ type, value }))), rng);
   const coords = shuffle(allCoordinates(), rng).slice(0, GRID.occupied);

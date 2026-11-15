@@ -84,3 +84,7 @@
 .constellation .star.wrong .ring{animation:rwrong .45s}   /* never animate the star's own transform: it is what positions it */
 @keyframes rpulse{50%{transform:scale(1.35);opacity:.6}}
 @keyframes rwrong{0%,60%{stroke:#ff6a5a;stroke-width:1.2}100%{}}
+/* First-time help under the board, and the card-typing tip shown while a poker cell is selected. */
+.rune-hint{position:absolute;left:50%;top:calc(716*var(--u));transform:translateX(-50%);max-width:calc(900*var(--u));padding:calc(10*var(--u)) calc(22*var(--u));border-radius:calc(12*var(--u));background:#12131bf2;border:calc(1.5*var(--u)) solid var(--gold);color:var(--text);font:500 calc(19*var(--u))/1.4 var(--font);text-align:center;z-index:7;pointer-events:none}
+.rune-hint[hidden],.rune-tip[hidden]{display:none}
+.rune-tip{position:absolute;left:50%;top:calc(722*var(--u));transform:translateX(-50%);white-space:nowrap;padding:calc(4*var(--u)) calc(14*var(--u));border-radius:99px;background:#12131bd9;color:var(--gold);font:500 calc(16*var(--u))/1.3 var(--font);pointer-events:none;z-index:5}
