@@ -34,7 +34,7 @@ export const NUMBERS = { minDigits: 1, maxDigits: 1 };
 
 export const COMBAT = {
   wordDamagePerLetter: 2,                         // Word damage = length × this
-  shieldPerNumber: 3,                             // every Number rune grants this much Shield
+  shieldPerNumber: 4,                             // every Number rune grants this much Shield
   rankMultiplier: (rank) => (12 + RANK_VALUE[rank] - 2) / 10,   // 2 → 1.2, A → 2.4 (Diamond and Spade)
   heal: (rank) => RANK_VALUE[rank],               // Hearts: 2..14
   clubStars: (rank) => RANK_VALUE[rank],          // 2 → 2 stars … A → 14 stars
@@ -90,7 +90,7 @@ export const CAMPAIGN = [
     lesson: { title: '怎么玩', lines: [
       '先记：板上有 25 个符文，显示 15 秒，尽量记住每个格子是什么。',
       '再抢：符文变成「?」后，把鼠标移到格子上直接打字，打对就自动认领，不用按 Enter。电脑也在抢，谁先打对归谁。打满长度还不对，这一格锁 1.5 秒。',
-      '单词：攻击对手，越长伤害越高（每个字母 2 点）。数字：每个给你 3 点护盾，护盾先替你挡伤害。',
+      '单词：攻击对手，越长伤害越高（每个字母 2 点）。数字：每个给你 4 点护盾，护盾先替你挡伤害。',
       '扑克牌输入「点数 + 花色字母」，例如 7D、10H、QS、AC。点数越大效果越强（2 最弱，A 最强）。',
       '♦ 方块（D）：伤害 = 你的护盾 × 倍率，不消耗护盾。♥ 红心（H）：回血。',
       '♠ 黑桃（S）：你的下一个单词伤害翻倍（1.2 到 2.4 倍）。♣ 梅花（C）：封印对手，对方要按编号连完星星才能继续抢。',
