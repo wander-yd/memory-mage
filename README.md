@@ -73,6 +73,7 @@ node --test tests/*.test.mjs
 - 血条、护盾和增益标记在法术命中时才变化（每个战斗事件带 `after` 状态），动画排队播完后与房主状态对齐。
 - 心跳和房主的回合计时器跑在 Worker 里，不受后台标签页节流；20 秒无回应才判断线，结束画面写明断线原因。
 - 背景音乐：`assets/audio/pixel-clash.mp3`（《Pixel Clash》，Suno 免费版生成，仅限非商业用途，需注明 Suno）。`js/shared/bgm.js` 用 Web Audio 无缝循环、自动跳过结尾静音；浏览器要求第一次点击或按键后才能出声；开关和音量存在 localStorage。
+- 音效：没有音频文件，全部用代码合成（`js/shared/sfxSounds.js` 是音效表，`js/shared/sfx.js` 负责播放）。和音乐分开的开关和音量在对战页菜单里。预览页的「音效试听」可以逐个试听、调音高 / 长短 / 音量、单个或全部重置、连续播放一回合；调整只存在本机浏览器（`mm-sfx-tune`），对战页也会用。调好后用「复制数值」导出，贴进 `sfxSounds.js` 的 `SFX_TUNE` 就对所有人生效。
 - 本机测试开关（仅 localhost）：`?debug&fast`、`recall=秒`、`sd=突然死亡回合`、`fakestage`（无 WebGL 时模拟 0.6 秒动画）。
 - 联机用 `vendor/peerjs`（MIT），握手经过 PeerJS 免费公共服务器，游戏数据直接在两个浏览器之间传。
 - 本机测试：同一浏览器开两个标签页，联机方式选「同一浏览器的两个标签页」。`?debug&fast`（仅 localhost）缩短计时并开放测试接口。

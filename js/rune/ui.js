@@ -17,7 +17,7 @@ function face(r) {
 }
 const fontFor = (n) => (n <= 4 ? 27 : n <= 5 ? 23 : n <= 6 ? 20 : n <= 7 ? 17 : n <= 8 ? 15 : 13);   // capitals are wide
 
-export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuOpen = () => false }) {
+export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar = () => {}, isMenuOpen = () => false }) {
   const cols = GRID.cols, rows = Array.from({ length: GRID.rows }, (_, i) => i + 1);
   root.innerHTML = `
     <div class="rune-clock" aria-live="off"><span class="lab"></span><span class="t"></span></div>
@@ -199,7 +199,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
           if (progress.done) return;
           const s = nearest(p); if (!s) return;
           if (progress.hit(s.i)) {
-            paint();
+            paint(); onStar(progress.next - 1);
             if (progress.done) {
               band.setAttribute('visibility', 'hidden');
               setTimeout(() => onConstellationDone(challenge.id), 350);

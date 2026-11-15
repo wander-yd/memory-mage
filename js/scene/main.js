@@ -4,6 +4,10 @@ import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
 import { mountRuneUi } from '../rune/ui.js';
 import { generateBoard } from '../rune/board.js';
+import { createSfx } from '../shared/sfx.js';
+import { SOUNDS, SFX_GROUPS, TUNE_RANGE } from '../shared/sfxSounds.js';
+
+const sfx = createSfx();   // the same sounds as the battle page; tuning made here is used there too
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
 import { loadSceneData, mountScenePicker, currentSceneId } from '../shared/scenes.js';
@@ -129,9 +133,10 @@ async function boot() {
       const e = now - t0; S.castE = e;
       if (e < REL) { S.fireT = 0; S.charge = clamp((e / frameMs - B.chargeFrom) / (B.chargeTo - B.chargeFrom), 0, 1); }
       else {
+        if (!S.released) sfx.play('fireCast');
         S.released = true; const k = Math.min(1, (e - REL) / P.flightMs);
         S.charge = 1 - k; S.fireT = k * k * 0.3 + k * 0.7;
-        if (k >= 1 && !hit) { hit = true; S.flashT0 = now; }
+        if (k >= 1 && !hit) { hit = true; S.flashT0 = now; sfx.play('fireHit', { power: 14 }); }
       }
       $('fireT').value = Math.round(S.fireT * 100); draw();
       if (e < END) requestAnimationFrame(step);
@@ -217,6 +222,7 @@ async function boot() {
   requestDraw = draw;
   wireHud(mountHud($('hud')));
   wireRunes();
+  wireSfx();
   draw(); requestAnimationFrame(tick);
 }
 
@@ -257,3 +263,90 @@ function wireRunes() {
 }
 
 
+
+// ---------- sound effects: listen, tune, reset ----------
+const TUNE_NAMES = { pitch: '音高', length: '长短', volume: '音量' };
+/** A short tour of one round, to hear the sounds together at game pace. [ms, sound, options] */
+const DEMO = [[0, 'countdown'], [1000, 'countdown'], [2000, 'countdown'], [3000, 'go'], [3300, 'memorize'], [5200, 'recall'],
+  [6000, 'claim', { kind: 'word' }], [6200, 'fireCast'], [6650, 'fireHit', { power: 14 }], [7300, 'claim', { kind: 'number', foe: true }],
+  [7500, 'shieldUp'], [8200, 'claim', { kind: 'poker' }], [8400, 'heal'], [9000, 'wrong'], [9700, 'claim', { kind: 'poker', foe: true }],
+  [9900, 'club'], [10300, 'sealed'], ...[0, 1, 2, 3, 4, 5].map((i) => [10900 + i * 280, 'star', { i }]), [12700, 'unsealed'],
+  [13300, 'claim', { kind: 'poker' }], [13500, 'spade'], [14200, 'claim', { kind: 'word' }], [14400, 'fireCast'], [14850, 'fireHit', { power: 30 }],
+  [15400, 'tick'], [16400, 'tick'], [17400, 'tick'], [17900, 'claim', { kind: 'poker' }], [18100, 'diamond'], [18800, 'shieldBlock'],
+  [19400, 'ko'], [20400, 'win']];
+
+function wireSfx() {
+  const box = $('sfxBox'); if (!box) return;
+  const opts = {};                                             // current option values per sound, for the listen buttons
+  const control = (name, o) => {
+    opts[name][o.key] = o.choices ? o.choices[0][0] : o.flag ? false : o.value;
+    if (o.choices) return `<label class="ctl">${esc(o.label)}<select data-opt="${name}:${o.key}" style="width:auto">${o.choices.map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('')}</select></label>`;
+    if (o.flag) return `<label class="c"><input type="checkbox" data-opt="${name}:${o.key}">${esc(o.label)}</label>`;
+    return `<label class="ctl">${esc(o.label)}<input type="range" data-opt="${name}:${o.key}" min="${o.min}" max="${o.max}" step="${o.step}" value="${o.value}"><output>${o.value}</output></label>`;
+  };
+  const row = (name) => {
+    const s = SOUNDS[name]; opts[name] = {};
+    const sliders = Object.keys(TUNE_NAMES).map((k) => { const [lo, hi, st] = TUNE_RANGE[k];
+      return `<label class="ctl">${TUNE_NAMES[k]}<input type="range" data-tune="${name}:${k}" min="${lo}" max="${hi}" step="${st}"><output></output></label>`; }).join('');
+    return `<div class="sfx-row" data-name="${name}">
+      <button type="button" data-play="${name}">▶ ${esc(s.label)}</button>${(s.options || []).map((o) => control(name, o)).join('')}
+      <span class="sfx-changed small" hidden>已调整</span>
+      <details><summary>调整</summary><div class="row">${sliders}<button type="button" data-reset="${name}">重置这个音效</button></div></details></div>`;
+  };
+  box.querySelector('.sfx-list').innerHTML = SFX_GROUPS.map(([g, title]) =>
+    `<h3>${esc(title)}</h3>${Object.keys(SOUNDS).filter((n) => SOUNDS[n].group === g).map(row).join('')}`).join('');
+
+  const fmt = (v) => '×' + Number(v).toFixed(2);
+  const paint = () => {
+    box.querySelectorAll('[data-tune]').forEach((r) => { const [n, k] = r.dataset.tune.split(':'); r.value = sfx.tune.get(n)[k]; r.nextElementSibling.textContent = fmt(r.value); });
+    box.querySelectorAll('.sfx-row').forEach((r) => { r.querySelector('.sfx-changed').hidden = !sfx.tune.isChanged(r.dataset.name); });
+    const st = sfx.state;
+    $('sfxOn').setAttribute('aria-pressed', String(st.on)); $('sfxOn').textContent = st.on ? '音效：开' : '音效：关';
+    $('sfxVol').value = Math.round(st.volume * 100);
+    $('sfxResetAll').disabled = !st.tuned.length; $('sfxTunedCount').textContent = st.tuned.length ? `已调整 ${st.tuned.length} 个音效` : '全部是默认值';
+  };
+  box.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.play) sfx.play(b.dataset.play, opts[b.dataset.play], { test: true });
+    if (b.dataset.reset) { sfx.tune.reset(b.dataset.reset); sfx.play(b.dataset.reset, opts[b.dataset.reset], { test: true }); }
+  });
+  box.addEventListener('input', (e) => {
+    const t = e.target;
+    if (t.dataset.opt) {
+      const [n, k] = t.dataset.opt.split(':');
+      opts[n][k] = t.type === 'checkbox' ? t.checked : t.type === 'range' ? Number(t.value) : t.value;
+      if (t.type === 'range') t.nextElementSibling.textContent = t.value;
+    }
+    if (t.dataset.tune) { const [n, k] = t.dataset.tune.split(':'); sfx.tune.set(n, k, t.value); }
+  });
+  // Hear a slider's result when you let go of it (not on every step while dragging).
+  box.addEventListener('change', (e) => {
+    const t = e.target, key = t.dataset.tune || (t.dataset.opt && t.type !== 'checkbox' ? t.dataset.opt : null);
+    if (key) { const n = key.split(':')[0]; sfx.play(n, opts[n], { test: true }); }
+  });
+
+  $('sfxOn').addEventListener('click', () => sfx.toggle());
+  $('sfxVol').addEventListener('input', (e) => sfx.setVolume(e.target.value / 100));
+  // Reset all: a second click within 3 s confirms (no browser dialog).
+  let armed = 0;
+  $('sfxResetAll').addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    if (Date.now() - armed > 3000) { armed = Date.now(); b.textContent = '再点一次确认'; setTimeout(() => { b.textContent = '全部重置'; }, 3000); return; }
+    armed = 0; b.textContent = '全部重置'; sfx.tune.resetAll();
+  });
+  $('sfxCopy').addEventListener('click', async () => {
+    const text = sfx.tune.exportText(), out = $('sfxExport');
+    out.value = text; out.hidden = false; out.select();
+    try { await navigator.clipboard.writeText(text); $('sfxCopy').textContent = '已复制'; } catch { $('sfxCopy').textContent = '已选中，请按 Ctrl+C 复制'; }
+    setTimeout(() => { $('sfxCopy').textContent = '复制数值'; }, 2500);
+  });
+  let timers = [];
+  $('sfxDemo').addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    if (timers.length) { timers.forEach(clearTimeout); timers = []; b.textContent = '连续播放一回合'; return; }
+    timers = DEMO.map(([ms, n, o]) => setTimeout(() => sfx.play(n, o || {}, { test: true }), ms));
+    timers.push(setTimeout(() => { timers = []; b.textContent = '连续播放一回合'; }, DEMO.at(-1)[0] + 1500));
+    b.textContent = '停止';
+  });
+  sfx.onChange(paint);
+}

@@ -8,6 +8,7 @@ import { createBattleStage } from './stage.js';
 import { mountScenePicker } from '../shared/scenes.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
 import { createBgm } from '../shared/bgm.js';
+import { createSfx } from '../shared/sfx.js';
 import { mountHud } from '../scene/hud.js';
 import { VITALS, TIMING, SUDDEN_DEATH, PERSONAS, CAMPAIGN, FREE_DIFFICULTY } from '../rune/config.js';
 import { createBot } from '../rune/bot.js';
@@ -32,6 +33,28 @@ $('musicBtn').addEventListener('click', () => {
   bgm.toggle();
 });
 $('musicVol').addEventListener('input', (e) => { bgm.setVolume(e.target.value / 100); if (+e.target.value > 0 && !bgm.state.on) bgm.setOn(true); });
+
+// ---------- sound effects (own switch and volume; per-sound tuning comes from the preview page) ----------
+const sfx = createSfx();
+sfx.onChange((s) => {
+  const b = $('sfxBtn'), v = $('sfxVol');
+  b.setAttribute('aria-pressed', String(s.on)); b.textContent = s.on ? '音效' : '音效 关';
+  if (document.activeElement !== v) v.value = Math.round(s.volume * 100);
+});
+$('sfxBtn').addEventListener('click', () => sfx.toggle());
+$('sfxVol').addEventListener('input', (e) => { sfx.setVolume(e.target.value / 100); if (+e.target.value > 0 && !sfx.state.on) sfx.setOn(true); });
+/** Battle sounds, played when each spell lands (in step with the animation). The launch sound comes from the stage. */
+function impactSound(e) {
+  if (e.t === 'attack') {
+    if (e.damage <= 0) return;
+    if (e.kind === 'diamond') sfx.play('diamond'); else sfx.play('fireHit', { power: e.damage });
+    if (e.blocked > 0) sfx.play('shieldBlock');
+  } else if (e.t === 'shield') sfx.play('shieldUp');
+  else if (e.t === 'spade') sfx.play('spade');
+  else if (e.t === 'heal') sfx.play('heal');
+  else if (e.t === 'club') sfx.play('club');
+  else if (e.t === 'ko') sfx.play('ko');
+}
 const view = $('view');
 const gameUi = $('gameUi'), menu = $('gameMenu'), menuButton = $('menuBtn');
 let focusBeforeMenu = null;
@@ -96,6 +119,7 @@ const ui = mountRuneUi($('runeLayer'), {
   canAct: () => G.client.phase === 'RECALLING' && !G.client.challenge && menu.hidden,
   isMenuOpen: () => !menu.hidden,
   onType: submitClaim,
+  onStar: (i) => sfx.play('star', { i }),
   onConstellationDone: (id) => {
     const msg = { roundId: G.client.roundId, challengeId: id };
     if (G.role === 'host') G.match.constellationDone({ who: 0, ...msg }, nowMs());
@@ -122,7 +146,7 @@ function syncHud() {
   if (p) ui.setBadges({ players: p }, G.you);
   if (stage && p) stage.setShields(p.map((x) => x.shield));
 }
-const onImpact = (e) => { if (e.after) { G.shown = e.after; syncHud(); } };
+const onImpact = (e) => { impactSound(e); if (e.after) { G.shown = e.after; syncHud(); } };
 
 // ---------- claims ----------
 function submitClaim(coordinate, answer) {
@@ -139,6 +163,7 @@ const REASON = { wrong: '不对，这格锁 1.5 秒', taken: '被对手抢先了
 function onRejected(msg) {
   const coord = G.pending.get(msg.claimId); G.pending.delete(msg.claimId);
   if (coord) ui.claimResult(coord, false, msg.reason);
+  if (msg.reason === 'wrong') sfx.play('wrong');
   if (msg.reason === 'wrong') hintOnce('wrong', '打满长度还不对：这一格对你锁 1.5 秒。先去抢别的格子，等一下再回来。');
   if (REASON[msg.reason]) ui.toast(REASON[msg.reason], 'bad');
 }
@@ -164,6 +189,7 @@ function handle(msg) {
   if (msg.type !== 'CLAIM_ACCEPTED' && G.fxBusy === 0) G.shown = null;   // nothing playing: show the real state
   if (client.needsSnapshot && G.role === 'guest' && nowMs() - G.lastSnapAsk > 1000) { G.lastSnapAsk = nowMs(); G.link.send({ t: 'REQUEST_SNAPSHOT' }); }
   if (before.roundId !== client.roundId) ui.clearInput();
+  playPhaseSounds(before, client, msg);
   if (before.phase !== client.phase && client.phase === 'MEMORIZING') ui.toast('记住所有符文！');
   if (before.phase !== client.phase && client.phase === 'RECALLING') hintOnce('recall', '把鼠标移到有符文的格子上，直接打字。打对就自动认领，不用按 Enter。');
   if (!before.challenge && client.challenge) hintOnce('club', '你被梅花封印了：按编号 1、2、3… 依次点星星（或按住鼠标拖过去），连完才能继续认领。');
@@ -176,6 +202,18 @@ function handle(msg) {
   }
 }
 
+/** Sounds for what just changed: phases, claims, seals, the end of the match. */
+function playPhaseSounds(before, c, msg) {
+  if (msg.type === 'CLAIM_ACCEPTED') sfx.play('claim', { kind: msg.runeType, foe: msg.who !== G.you });
+  if (!before.challenge && c.challenge) sfx.play('sealed');
+  if (before.challenge && !c.challenge && c.phase === 'RECALLING') sfx.play('unsealed');
+  if (before.phase === c.phase) return;
+  if (c.phase === 'MEMORIZING') { if (before.phase === 'COUNTDOWN') sfx.play('go'); setTimeout(() => sfx.play('memorize'), 150); }
+  if (c.phase === 'RECALLING') sfx.play('recall');
+  if (c.phase === 'MATCH_END' && !['disconnect', 'host-lost', 'ready-timeout'].includes(c.endReason)) {
+    if (c.winner === G.you) sfx.play('win'); else if (c.winner != null) sfx.play('lose');
+  }
+}
 const boardInPlay = () => ['MEMORIZING', 'RECALLING'].includes(G.client.phase);
 function render() {
   const c = G.client;
@@ -225,6 +263,9 @@ function tickClock() {
   ui.setNetWarning(quiet >= 5000 ? Math.floor(quiet / 1000) : null);
   const c = G.client, left = (c.deadline ? Math.max(0, Math.ceil((localTime(c.deadline) - nowMs()) / 1000)) : null);
   ui.setCountdown(c.phase === 'COUNTDOWN' ? Math.max(1, left) : null);
+  // Beeps: each countdown number, and the last 3 seconds of recall (not in sudden death, which has no end time).
+  const beep = c.phase === 'COUNTDOWN' ? `c${c.roundId}:${Math.max(1, left)}` : c.phase === 'RECALLING' && !c.sudden && left > 0 && left <= 3 ? `r${c.roundId}:${left}` : null;
+  if (beep && beep !== G.lastBeep) { G.lastBeep = beep; sfx.play(beep[0] === 'c' ? 'countdown' : 'tick'); }
   if (c.phase === 'MEMORIZING') ui.setClock('记忆', left, left <= 3);
   else if (c.phase === 'RECALLING' && c.sudden) {
     const n = (o) => (c.board ? c.board.runes.filter((r) => r.claimedBy === o).length : 0), me = G.you === 0 ? 'player1' : 'player2';
@@ -455,8 +496,8 @@ function fakeStage() {
 }
 if (isLocalhost && params.has('fakestage')) stage = fakeStage();
 else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
-  .then((s) => { stage = s; stage.setAnim($('animBtn').getAttribute('aria-pressed') === 'true'); stage.setCalm(boardInPlay()); syncHud(); })
+  .then((s) => { stage = s; stage.setAnim($('animBtn').getAttribute('aria-pressed') === 'true'); stage.setCalm(boardInPlay()); stage.setSound?.((n) => sfx.play(n)); syncHud(); })
   .catch((e) => { $('stage').insertAdjacentHTML('beforeend', `<p class="fail" style="position:absolute;inset:auto 0 0 0;background:#000a">场景没有加载出来（${esc(e.message)}），游戏仍然可以玩。</p>`); });
 
 // Test hook, only on localhost: lets automated checks read state and the answers the Host already holds.
-if (isLocalhost && params.has('debug')) window.__rune = { G, answers: () => (G.match ? G.match.state.board.runes.map((r) => ({ ...r })) : []) };
+if (isLocalhost && params.has('debug')) window.__rune = { G, sfx, answers: () => (G.match ? G.match.state.board.runes.map((r) => ({ ...r })) : []) };

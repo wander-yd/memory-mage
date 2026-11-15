@@ -206,7 +206,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
       await tween(650 / speed, (k) => { S.charge[1] = k; });
     }
     if (gone()) return;
-    S.charge[who] = 0; S.ball = { who, k: 0 };
+    S.charge[who] = 0; S.ball = { who, k: 0 }; sound('fireCast');
     await tween(460 / speed, (k) => { S.ball.k = k; });
     if (gone()) return;
     S.ball = null;
@@ -284,7 +284,10 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   /** Start of a new round: shields last one round only. */
   function newRound() { epoch++; S.shield = [0, 0]; S.shieldHit = [0, 0]; S.charge = [0, 0]; S.ball = null; S.redCastT0 = 0; }
   function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; S.sparks = []; runeChain = Promise.resolve(); backlog = 0; }
-  return { play, newRound, reset, queueRune, setShields, setAnim(v) { S.anim = v; }, setCalm(v) { S.calm = !!v; } };
+  let sound = () => {};
+  return { play, newRound, reset, queueRune, setShields, setAnim(v) { S.anim = v; }, setCalm(v) { S.calm = !!v; },
+    /** fn(name) plays a sound effect; the stage calls it when a fireball leaves the hand. */
+    setSound(fn) { sound = fn; } };
 }
 
 

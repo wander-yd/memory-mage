@@ -36,3 +36,11 @@
 .fsbox .stage{width:var(--stage-width,100%);flex:none;align-self:center}
 body.no-scroll{overflow:hidden}
 
+/* Sound effect list on the preview page. */
+.sfx-box h3{margin:8px 0 0;font-size:14px;color:var(--muted)}
+.sfx-row{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}
+.sfx-row > button{min-width:200px;text-align:left}
+.sfx-row details{flex-basis:100%}
+.sfx-row summary{cursor:pointer;color:var(--muted);font-size:13px}
+.sfx-changed{color:var(--gold)}
+.sfx-box textarea{width:100%;font-family:var(--mono, monospace);font-size:12px}

@@ -11,7 +11,7 @@ function harness(page) {
   const element = id => {
     if (!elements.has(id)) elements.set(id, { value: '0', hidden: false, innerHTML: '', handlers: {}, attrs: {},
       classList: { add(){}, toggle(){} }, setAttribute(k,v){ this.attrs[k]=v; }, getAttribute(k){ return this.attrs[k]; },
-      appendChild(){}, addEventListener(k,f){ this.handlers[k]=f; }, querySelector(){ return element(id+'child'); },
+      appendChild(){}, addEventListener(k,f){ this.handlers[k]=f; }, querySelector(){ return element(id+'child'); }, querySelectorAll(){ return []; },
       getContext(){ return { clearRect(){}, save(){}, restore(){} }; } });
     return elements.get(id);
   };
@@ -28,6 +28,7 @@ function harness(page) {
     $:element, clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t,sstep:()=>0,esc:v=>v,ease:v=>v,wait:async()=>{},
     mountHud:()=>({setHp(){},setName(){},setRound(){}}),
     mountRuneUi:()=>({render(){},show(){},setClock(){},setBadges(){}}), generateBoard:()=>({runes:[]}),
+    createSfx:()=>({play(){},onChange(){},toggle(){},setVolume(){},state:{tuned:[]},tune:{get:()=>({}),isChanged:()=>false,set(){},reset(){},resetAll(){},exportText:()=>'{}'}}), SOUNDS:{}, SFX_GROUPS:[], TUNE_RANGE:{},
   };
   const source=readFileSync(new URL(page==='duel'?'../js/game/stage.js':'../js/scene/main.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace('export async function createBattleStage','async function createBattleStage');
   const ctx=vm.createContext(context);
@@ -96,7 +97,7 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
       mountHud:()=>({setHp(){},setName(){},setRound(){}}),
       mountRuneUi:()=>({hint(){},show(){},render(){},setBadges(){},showConstellation(){},setClock(){},setStill(){},toast(){},claimResult(){},setCountdown(){},clearInput(){},setNetWarning(){}}),
       newClient:()=>({phase:'WAITING',combat:null,board:null}),reduce:(c)=>({client:c,events:[]}),createMatch(){},
-      createBgm:()=>({onChange(){},toggle(){},setVolume(){},setOn(){},state:{on:true}}),hostRoom(){},joinRoom(){},normalizeCode:v=>v,withHeartbeat:v=>v,makeClock(){},steadyInterval:()=>()=>{},SUDDEN_DEATH:{round:15,winCount:13,idleSeconds:10},
+      createBgm:()=>({onChange(){},toggle(){},setVolume(){},setOn(){},state:{on:true}}),createSfx:()=>({onChange(){},toggle(){},setVolume(){},setOn(){},play(){},state:{on:true}}),hostRoom(){},joinRoom(){},normalizeCode:v=>v,withHeartbeat:v=>v,makeClock(){},steadyInterval:()=>()=>{},SUDDEN_DEATH:{round:15,winCount:13,idleSeconds:10},
       VITALS:{startHp:100,maxHp:100},TIMING:{},PERSONAS:{},CAMPAIGN:[],FREE_DIFFICULTY:[],createBot(){},readJson:(k,f)=>f,writeJson(){},
       URLSearchParams,location:{search:'',hostname:'example.com'},window:{addEventListener(){}},
       document:{querySelector:()=>el('tools'),addEventListener(){}},
