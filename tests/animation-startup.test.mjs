@@ -95,10 +95,10 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
     vm.runInNewContext(source,{
       $:el,esc:v=>v,createBattleStage:()=>pending,mountFullscreen(){},mountScenePicker(){},
       mountHud:()=>({setHp(){},setName(){},setRound(){}}),
-      mountRuneUi:()=>({hint(){},show(){},render(){},setBadges(){},showConstellation(){},setClock(){},setStill(){},toast(){},claimResult(){},setCountdown(){},clearInput(){},setNetWarning(){}}),
+      mountRuneUi:()=>({hint(){},setScore(){},show(){},render(){},setBadges(){},showConstellation(){},setClock(){},setStill(){},toast(){},claimResult(){},setCountdown(){},clearInput(){},setNetWarning(){}}),
       newClient:()=>({phase:'WAITING',combat:null,board:null}),reduce:(c)=>({client:c,events:[]}),createMatch(){},
       createBgm:()=>({onChange(){},toggle(){},setVolume(){},setOn(){},state:{on:true}}),createSfx:()=>({onChange(){},toggle(){},setVolume(){},setOn(){},play(){},state:{on:true}}),hostRoom(){},joinRoom(){},normalizeCode:v=>v,withHeartbeat:v=>v,makeClock(){},steadyInterval:()=>()=>{},SUDDEN_DEATH:{round:15,winCount:13,idleSeconds:10},
-      VITALS:{startHp:100,maxHp:100},TIMING:{},PERSONAS:{},CAMPAIGN:[],FREE_DIFFICULTY:[],createBot(){},readJson:(k,f)=>f,writeJson(){},
+      VITALS:{startHp:100,maxHp:100},TIMING:{},PERSONAS:{},CAMPAIGN:[],FREE_DIFFICULTY:[],createBot(){},readJson:(k,f)=>f,writeJson(){},removeKey(){},ENDLESS:{healBetween:25,bossEvery:5,playerHp:100,score:{bossMultiplier:2}},waveSkill(){},foeHpFor:()=>60,isBossWave:()=>false,newRun(){},scoreClaim(){},scoreDamage(){},scoreMiss(){},clearWave(){},cleanRecords:()=>({best:null,recent:[]}),addRun(){},cleanSave:()=>null,saveOf(){},
       URLSearchParams,location:{search:'',hostname:'example.com'},window:{addEventListener(){}},
       document:{querySelector:()=>el('tools'),addEventListener(){}},
       clearInterval(){},setInterval(){},setTimeout(){},console,

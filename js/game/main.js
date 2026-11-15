@@ -12,7 +12,9 @@ import { createSfx } from '../shared/sfx.js';
 import { mountHud } from '../scene/hud.js';
 import { VITALS, TIMING, SUDDEN_DEATH, PERSONAS, CAMPAIGN, FREE_DIFFICULTY } from '../rune/config.js';
 import { createBot } from '../rune/bot.js';
-import { readJson, writeJson } from '../shared/storage.js';
+import { readJson, writeJson, removeKey } from '../shared/storage.js';
+import { ENDLESS } from '../rune/config.js';
+import { waveSkill, foeHpFor, isBossWave, newRun, scoreClaim, scoreDamage, scoreMiss, clearWave, cleanRecords, addRun, cleanSave, saveOf } from '../rune/endless.js';
 import { $, esc } from '../shared/util.js';
 
 mountScenePicker($('scenePick'));
@@ -164,6 +166,7 @@ function onRejected(msg) {
   const coord = G.pending.get(msg.claimId); G.pending.delete(msg.claimId);
   if (coord) ui.claimResult(coord, false, msg.reason);
   if (msg.reason === 'wrong') sfx.play('wrong');
+  if (msg.reason === 'wrong' && G.solo?.mode === 'endless') scoreMiss(G.solo.run);
   if (msg.reason === 'wrong') hintOnce('wrong', '打满长度还不对：这一格对你锁 1.5 秒。先去抢别的格子，等一下再回来。');
   if (REASON[msg.reason]) ui.toast(REASON[msg.reason], 'bad');
 }
@@ -190,6 +193,12 @@ function handle(msg) {
   if (client.needsSnapshot && G.role === 'guest' && nowMs() - G.lastSnapAsk > 1000) { G.lastSnapAsk = nowMs(); G.link.send({ t: 'REQUEST_SNAPSHOT' }); }
   if (before.roundId !== client.roundId) ui.clearInput();
   playPhaseSounds(before, client, msg);
+  if (G.solo?.mode === 'endless' && !G.solo.ended) {        // points: your claims (here), your damage (its combat events)
+    const run = G.solo.run;
+    let gain = msg.type === 'CLAIM_ACCEPTED' && msg.who === G.you ? scoreClaim(run) : 0;
+    for (const e of events) if (e.t === 'attack' && e.who === G.you) gain += scoreDamage(run, e.dealt);
+    if (gain) ui.setScore(endlessLabel(), run.score, gain);
+  }
   if (before.phase !== client.phase && client.phase === 'MEMORIZING') ui.toast('记住所有符文！');
   if (before.phase !== client.phase && client.phase === 'RECALLING') hintOnce('recall', '把鼠标移到有符文的格子上，直接打字。打对就自动认领，不用按 Enter。');
   if (!before.challenge && client.challenge) hintOnce('club', '你被梅花封印了：按编号 1、2、3… 依次点星星（或按住鼠标拖过去），连完才能继续认领。');
@@ -237,6 +246,8 @@ function renderPanel() {
     showScreen(`<div class="stack center"><div class="eyebrow">第 ${c.round} 回合结束 · ${s.reason === 'cleared' ? '符文全部被认领' : '时间到'}</div>
       <h2 class="title">你认领了 ${s.claimed[me]} 个 · 对手 ${s.claimed[1 - me]} 个 · 没人认领 ${s.unclaimed} 个</h2>
       <p class="muted">所有符文的答案已显示在板上。生命 ${s.hp[me]} vs ${s.hp[1 - me]} · 护盾 ${s.shield[me]} vs ${s.shield[1 - me]}。马上进入下一回合……</p></div>`, 'bar');
+  } else if (c.phase === 'MATCH_END' && G.solo?.mode === 'endless') {
+    endlessEnd(c);
   } else if (c.phase === 'MATCH_END') {
     const why = { disconnect: '对手断线了，比赛结束。', 'host-lost': '房主断线了，比赛结束。', 'ready-timeout': '有一方迟迟没有准备好，比赛结束。' }[c.endReason];
     const whyMore = (c.endReason === 'disconnect' || c.endReason === 'host-lost') && c.endDetail ? `<p class="muted small">原因：${esc(c.endDetail)}</p>` : '';
@@ -360,9 +371,10 @@ function soloLobby() {
        <button type="button" id="freeGo">开始自由对战</button></div>`
     : `<p class="muted small">通关全部 ${CAMPAIGN.length} 关后开放自由对战（任选对手和难度）。</p>`;
   return `<h2 class="title">单人战役：对战电脑法师</h2><p class="muted small">第一次玩？从第 1 关开始，开打前会先讲怎么玩。<button type="button" id="howTo">完整规则</button></p>
-    <div class="levels">${levels}</div>${free}<hr class="sep">`;
+    <div class="levels">${levels}</div>${free}<hr class="sep">${endlessLobby()}<hr class="sep">`;
 }
 function mountSoloLobby() {
+  mountEndlessLobby();
   $('howTo')?.addEventListener('click', () => { setMenu(true); const d = menu.querySelector('details'); if (d) d.open = true; });
   view.querySelectorAll('.lvl[data-level]').forEach((b) => b.addEventListener('click', () => startCampaign(+b.dataset.level)));
   $('freeGo')?.addEventListener('click', () => {
@@ -394,7 +406,8 @@ function hintOnce(id, text) {
 function startSolo(solo) {
   stopSession();
   G.role = 'host'; G.you = 0; G.solo = solo;
-  $('menuInfo').textContent = `单人${solo.mode === 'campaign' ? '战役' : '自由对战'} · 你是红法师，对手是${PERSONAS[solo.persona].name}（${PERSONAS[solo.persona].blurb}）计时不会因为打开菜单而暂停。`;
+  const modeName = { campaign: '战役', free: '自由对战', endless: `无尽模式第 ${solo.run?.wave} 波` }[solo.mode];
+  $('menuInfo').textContent = `单人${modeName} · 你是红法师，对手是${PERSONAS[solo.persona].name}（${PERSONAS[solo.persona].blurb}）计时不会因为打开菜单而暂停。${solo.mode === 'endless' ? '中途离开或投降，挑战就结束。' : ''}`;
   beginMatch();
 }
 /** Save the result once per match: a campaign win unlocks the next level and may set a new best. */
@@ -406,6 +419,94 @@ function recordSolo(won, c) {
   if (!prev || hp > prev.hp || (hp === prev.hp && c.round < prev.rounds)) prog.best[i] = { hp, rounds: c.round };
   prog.cleared = Math.max(prog.cleared, i + 1);
   writeJson(SOLO_KEY, prog);
+}
+
+// ---------- endless mode ----------
+const ENDLESS_REC = 'mmage.endless.v1', ENDLESS_SAVE = 'mmage.endless.run.v1';
+const fmtScore = (n) => Number(n).toLocaleString('en-US');
+const endlessLabel = () => `第 ${G.solo.run.wave} 波${isBossWave(G.solo.run.wave) ? ' · BOSS' : ''}`;
+let endlessNote = '';
+/** A run saved when a wave started was left mid-wave (refresh, closed tab, leave): it ends there, at its score so far. */
+function settleAbandonedRun() {
+  const save = cleanSave(readJson(ENDLESS_SAVE, null));
+  if (!save?.inWave) return;
+  const { records } = addRun(readJson(ENDLESS_REC, null), { score: save.score, wave: save.wave });
+  writeJson(ENDLESS_REC, records); removeKey(ENDLESS_SAVE);
+  endlessNote = `上次的挑战在第 ${save.wave} 波中途离开，已经结束：${fmtScore(save.score)} 分。`;
+}
+function endlessLobby() {
+  settleAbandonedRun();
+  const rec = cleanRecords(readJson(ENDLESS_REC, null)), save = cleanSave(readJson(ENDLESS_SAVE, null));
+  const best = rec.best ? `最高分 <b>${fmtScore(rec.best.score)}</b>（打到第 ${rec.best.wave} 波）` : '还没有纪录';
+  const recent = rec.recent.length ? `<details><summary class="muted small">最近 ${rec.recent.length} 次</summary><ol class="runs">${rec.recent.map((r) =>
+    `<li>${fmtScore(r.score)} 分 · 第 ${r.wave} 波 <span class="muted">${esc(r.date)}</span></li>`).join('')}</ol></details>` : '';
+  const resume = save ? `<button type="button" class="primary" id="endlessResume">继续上次挑战（第 ${save.wave} 波 · 生命 ${save.hp} · ${fmtScore(save.score)} 分）</button>` : '';
+  return `<h2 class="title">无尽模式</h2>
+    <p class="muted small">对手一个接一个，打到输为止。你的血量会带到下一波，两波之间回 ${ENDLESS.healBetween} 点；每 ${ENDLESS.bossEvery} 波是一次 Boss。认领、连击、伤害和过关都会得分。</p>
+    ${endlessNote ? `<p class="small endless-note">${esc(endlessNote)}</p>` : ''}
+    <p>${best}</p>${recent}
+    <div class="row">${resume}<button type="button" ${save ? '' : 'class="primary"'} id="endlessNew">开始新挑战</button></div>`;
+}
+function mountEndlessLobby() {
+  $('endlessResume')?.addEventListener('click', () => { const save = cleanSave(readJson(ENDLESS_SAVE, null)); if (save) waveScreen(save); });
+  $('endlessNew')?.addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    if (cleanSave(readJson(ENDLESS_SAVE, null)) && !b.dataset.armed) {      // a run in progress: confirm before dropping it
+      b.dataset.armed = '1'; b.textContent = '再点一次：放弃进行中的挑战';
+      setTimeout(() => { delete b.dataset.armed; b.textContent = '开始新挑战'; }, 3000); return;
+    }
+    removeKey(ENDLESS_SAVE); endlessNote = ''; waveScreen(newRun());
+  });
+}
+/** Between waves (and before the first): what the last wave scored, then who is next. */
+function waveScreen(run, result = null) {
+  stopSession(); G.client = newClient(); G.panelKey = ''; render(); ui.show(false); ui.setClock('', null);
+  const P = PERSONAS[run.persona], boss = isBossWave(run.wave), foeHp = foeHpFor(run.wave);
+  const part = (label, v) => (v ? `<li><span>${label}</span><b>+${fmtScore(v)}</b></li>` : '');
+  const done = result ? `<div class="eyebrow">第 ${result.wave} 波过关${result.boss ? ' · BOSS ×' + ENDLESS.score.bossMultiplier : ''}</div>
+    <h2 class="title win">+${fmtScore(result.gained)} 分</h2>
+    <ul class="score-parts">${part('认领', result.parts.claims)}${part('连击', result.parts.combo)}${part('伤害', result.parts.damage)}${part(`过关（第 ${result.wave} 波）`, result.parts.clear)}${part('剩余生命', result.parts.health)}</ul>
+    <p class="muted">${result.healed > 0 ? `回了 ${result.healed} 点生命。` : '生命已满，不用回血。'}</p>` : '';
+  showScreen(`<div class="lesson">${done}
+    <div class="eyebrow">${result ? '下一波' : '无尽模式'} · 总分 ${fmtScore(run.score)}</div>
+    <h2 class="title">第 ${run.wave} 波${boss ? ' · BOSS' : ''}：${esc(P.name)}</h2>
+    <p class="muted">${esc(P.blurb)}对手生命 ${foeHp}，你的生命 ${run.hp} / ${ENDLESS.playerHp}。</p>
+    <div class="row"><button type="button" class="primary" id="waveGo">开始第 ${run.wave} 波</button><button type="button" id="waveBack">返回大厅（之后可以继续）</button></div></div>`);
+  $('waveGo').addEventListener('click', () => startWave(run));
+  $('waveBack').addEventListener('click', () => { writeJson(ENDLESS_SAVE, saveOf(run, false)); lobby(); });
+  $('waveGo').focus({ preventScroll: true });
+}
+function startWave(run) {
+  writeJson(ENDLESS_SAVE, saveOf(run, true));      // marked "in a wave": leaving now ends the run
+  startSolo({ mode: 'endless', run, persona: run.persona, skill: waveSkill(run.wave), hp: foeHpFor(run.wave), playerHp: run.hp });
+}
+/** A wave's match ended: on to the next wave, or the run is over. Runs once per match. */
+function endlessEnd(c) {
+  const solo = G.solo, run = solo.run;
+  if (!solo.ended) {
+    solo.ended = true;
+    if (c.winner === G.you) {
+      solo.result = clearWave(run, c.combat?.players[G.you]?.hp ?? 0);
+      writeJson(ENDLESS_SAVE, saveOf(run, false));
+    } else {
+      const { records, newBest } = addRun(readJson(ENDLESS_REC, null), { score: run.score, wave: run.wave });
+      writeJson(ENDLESS_REC, records); removeKey(ENDLESS_SAVE);
+      solo.final = { newBest, best: records.best };
+    }
+  }
+  if (solo.result) {
+    showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">第 ${solo.result.wave} 波过关</div><h2 class="title win">+${fmtScore(solo.result.gained)} 分 · 总分 ${fmtScore(run.score)}</h2></div>
+      <div class="row go-actions"><button type="button" class="primary" id="waveNext">下一波</button></div></div>`, 'gameover');
+    $('waveNext').addEventListener('click', () => waveScreen(run, solo.result));
+    return;
+  }
+  const f = solo.final, how = c.endReason === 'surrender' ? '你投降了' : c.winner == null ? '平局' : '你被打败了';
+  showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">无尽模式结束 · ${how} · 第 ${run.wave} 波</div>
+    <h2 class="title ${f.newBest ? 'win' : ''}">${fmtScore(run.score)} 分${f.newBest ? ' · 新纪录！' : ''}</h2>
+    <p class="muted">${f.newBest ? '这是你的最高分。' : `最高分 ${fmtScore(f.best.score)}（第 ${f.best.wave} 波）。`}</p></div>
+    <div class="row go-actions"><button type="button" class="primary" id="endlessAgain">再来一次</button><button type="button" id="toLobby">返回大厅</button></div></div>`, 'gameover');
+  $('endlessAgain').addEventListener('click', () => { endlessNote = ''; waveScreen(newRun()); });
+  $('toLobby').addEventListener('click', leave);
 }
 
 // ---------- host session ----------
@@ -431,7 +532,7 @@ function beginMatch() {
   // Single player: the computer opponent takes the Guest's seat and gets exactly the Guest's messages.
   G.bot = null;
   const match = createMatch({
-    vitals: G.solo ? [{}, { hp: G.solo.hp, maxHp: G.solo.hp }] : undefined,
+    vitals: G.solo ? [{ hp: G.solo.playerHp ?? VITALS.startHp }, { hp: G.solo.hp, maxHp: G.solo.hp }] : undefined,
     emit: (msg, to) => {
       if (to === 'all' || to === 0) handle(msg);
       if (to !== 'all' && to !== 1) return;
@@ -447,6 +548,7 @@ function beginMatch() {
     } });
   }
   G.match = match;
+  ui.setScore(G.solo?.mode === 'endless' ? endlessLabel() : null, G.solo?.run?.score ?? 0);
   G.match.join(0, nowMs()); G.match.join(1, nowMs());
   // One steady clock drives the Host and the bot (keeps time even if this tab is in the background). The bot acts
   // here, after the Host's own work, never inside emit.
@@ -463,7 +565,7 @@ function stopSession() {
   try { G.link?.close(); } catch { /* already closed */ }
   try { G.room?.close(); } catch { /* already closed */ }
   Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0, solo: null, bot: null });
-  $('menuInfo').textContent = MENU_INFO;
+  $('menuInfo').textContent = MENU_INFO; ui.setScore(null);
 }
 function leave() { stopSession(); location.reload(); }
 window.addEventListener('beforeunload', () => { try { G.link?.close(); } catch { /* leaving anyway */ } });
@@ -479,6 +581,7 @@ $('surrender').addEventListener('click', () => {           // two clicks, like r
 $('restart').addEventListener('click', () => {
   const b = $('restart');
   if (G.role !== 'host' || !G.match) { ui.toast('只有房主可以重新开始'); setMenu(false); return; }
+  if (G.solo?.mode === 'endless') { ui.toast('无尽模式不能重新开始这一波'); setMenu(false); return; }
   if (b.dataset.armed) { delete b.dataset.armed; b.textContent = '重新开始'; setMenu(false); beginMatch(); return; }
   b.dataset.armed = '1'; b.textContent = '确定？再点一次'; setTimeout(() => { delete b.dataset.armed; b.textContent = '重新开始'; }, 3000);
 });

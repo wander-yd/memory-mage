@@ -22,6 +22,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
   root.innerHTML = `
     <div class="rune-clock" aria-live="off"><span class="lab"></span><span class="t"></span></div>
     <div class="rune-badges a"></div><div class="rune-badges b"></div>
+    <div class="rune-score" hidden><span class="lab"></span><b></b><i class="gain"></i></div>
     <div class="rune-board" role="group" aria-label="符文板 7×7">
       <div class="axis cols" aria-hidden="true">${cols.map((c) => `<span>${c}</span>`).join('')}</div>
       <div class="axis rows" aria-hidden="true">${rows.map((r) => `<span>${r}</span>`).join('')}</div>
@@ -159,12 +160,21 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
       for (const k of sealSince.keys()) if (!live.has(k)) sealSince.delete(k);
     },
     setStill(still) { root.classList.toggle('still', still); },
+    /** Endless mode score under the clock: label ("第 3 波"), total, and "+18" floating up when points come in. null hides it. */
+    setScore(label, score = 0, gain = 0) {
+      const box = $('.rune-score'); box.hidden = label == null; if (label == null) return;
+      box.querySelector('.lab').textContent = label; box.querySelector('b').textContent = Number(score).toLocaleString('en-US');
+      if (gain > 0) { const g = box.querySelector('.gain'); g.textContent = '+' + gain; g.classList.remove('pop'); void g.offsetWidth; g.classList.add('pop'); }
+    },
     /** A longer-lived explanation under the board (first-time help). Replaces any hint already showing. */
     hint(text, ms = 7000) {
       const h = $('.rune-hint'); h.textContent = text; h.hidden = false;
       clearTimeout(api._hintT); api._hintT = setTimeout(() => { h.hidden = true; }, ms);
     },
-    show(visible) { grid.parentElement.hidden = !visible; if (!visible) cs.hidden = true; },
+    show(visible) {
+      grid.parentElement.hidden = !visible;
+      if (!visible) { cs.hidden = true; $('.rune-hint').hidden = true; $('.rune-tip').hidden = true; }   // no leftover help over menus
+    },
     /** New round or match: forget per-cell locks and typing. */
     clearInput() { S.locks.clear(); S.buf = ''; S.sel = null; },
 
