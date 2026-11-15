@@ -451,7 +451,7 @@ lobby();
 function fakeStage() {
   let chain = Promise.resolve();
   return { queueRune(e, onImpact) { chain = chain.then(() => new Promise((r) => setTimeout(() => { onImpact(e); r(); }, 600))); return chain; },
-    setShields() {}, setAnim() {}, reset() { chain = Promise.resolve(); } };
+    setShields() {}, setAnim() {}, setCalm() {}, reset() { chain = Promise.resolve(); } };
 }
 if (isLocalhost && params.has('fakestage')) stage = fakeStage();
 else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })

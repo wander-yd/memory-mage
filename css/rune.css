@@ -12,6 +12,7 @@
 .rune-badges.a{left:calc(27*var(--u))} .rune-badges.b{left:calc(1143*var(--u))}
 .chip{font:600 calc(21*var(--u))/1 var(--hud);padding:calc(4*var(--u)) calc(12*var(--u));border-radius:99px;background:#12131bee;border:calc(1.5*var(--u)) solid var(--c,#999);color:var(--c,#ddd)}
 .chip.sh{--c:#7fd6ff}.chip.sp{--c:#c3a6ff}.chip.cl{--c:#ff9de0}
+.chip.cl b{font-weight:600;font-variant-numeric:tabular-nums}
 
 /* ---- board ---- */
 .rune-board{position:absolute;left:calc(434*var(--u));top:calc(158*var(--u));width:calc(804*var(--u));height:calc(496*var(--u))}
