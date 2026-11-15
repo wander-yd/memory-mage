@@ -8,7 +8,11 @@ import { mulberry32 } from '../js/rune/rng.js';
 const S = ENDLESS.score;
 
 test('waves 1-6 follow the campaign, then every wave is at least as hard, never past the floors', () => {
-  for (let w = 1; w <= CAMPAIGN.length; w++) assert.equal(waveSkill(w).memory, CAMPAIGN[w - 1].memory);
+  for (let w = 1; w <= CAMPAIGN.length; w++) {
+    assert.equal(waveSkill(w).memory, CAMPAIGN[w - 1].memory);
+    assert.deepEqual(waveSkill(w).starMs, CAMPAIGN[w - 1].starMs, `wave ${w} uses its level's star speed`);
+    assert.equal(waveSkill(w).sealCapMs, CAMPAIGN[w - 1].sealCapMs);
+  }
   let prev = waveSkill(1);
   for (let w = 2; w <= 60; w++) {
     const s = waveSkill(w);
@@ -17,6 +21,8 @@ test('waves 1-6 follow the campaign, then every wave is at least as hard, never 
     }
     assert.ok(s.memory <= ENDLESS.growth.memoryMax && s.typeMs >= ENDLESS.growth.typeMsMin && s.mistake >= ENDLESS.growth.mistakeMin);
     assert.ok(s.starMs[0] >= ENDLESS.growth.starMsMin[0] && s.starMs[0] <= s.starMs[1]);
+    assert.ok(s.sealCapMs >= ENDLESS.growth.sealCapMsMin && s.sealCapMs <= CAMPAIGN[0].sealCapMs, `wave ${w} seal cap`);
+    if (w > CAMPAIGN.length) assert.ok(s.sealCapMs <= prev.sealCapMs && s.starMs[1] <= prev.starMs[1], `wave ${w} seals get shorter`);
     prev = s;
   }
 });
