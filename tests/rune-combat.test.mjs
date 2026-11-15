@@ -7,7 +7,7 @@ const give = (s, who, patch) => { const c = structuredClone(s); Object.assign(c.
 
 test('word damage scales with length', () => {
   const d = (w) => applyClaim(newCombat(), 0, rune('word', w)).events[0].dealt;
-  assert.equal(d('sun'), 6); assert.equal(d('ember'), 10); assert.equal(d('butterfly'), 18);
+  assert.equal(d('sun'), 3); assert.equal(d('ember'), 5); assert.equal(d('butterfly'), 9);
   assert.ok(d('sun') < d('ember') && d('ember') < d('butterfly'));
 });
 test('number grants shield', () => {
@@ -19,10 +19,10 @@ test('number grants shield', () => {
   assert.equal(s.players[0].shield, 6);
 });
 test('shield absorbs damage before HP', () => {
-  const s = give(newCombat(), 1, { shield: 8 });
-  const { state, events } = applyClaim(s, 0, rune('word', 'ember'));   // 10 dmg
+  const s = give(newCombat(), 1, { shield: 3 });
+  const { state, events } = applyClaim(s, 0, rune('word', 'ember'));   // 5 dmg
   assert.equal(state.players[1].shield, 0); assert.equal(state.players[1].hp, 98);
-  assert.equal(events[0].blocked, 8); assert.equal(events[0].dealt, 2);
+  assert.equal(events[0].blocked, 3); assert.equal(events[0].dealt, 2);
 });
 test('diamond: shield × multiplier, shield not consumed, opponent shield absorbs', () => {
   const s = give(newCombat(), 0, { shield: 20 });
@@ -37,10 +37,10 @@ test('diamond: shield × multiplier, shield not consumed, opponent shield absorb
 test('spade multiplies only the next word, then is consumed; newer spade replaces older', () => {
   let r = applyClaim(newCombat(), 0, rune('poker', 'AS'));
   assert.equal(r.state.players[0].spade, 2.4);
-  r = applyClaim(r.state, 0, rune('word', 'ember'));          // 10 base
-  assert.equal(r.events[0].damage, 24); assert.equal(r.state.players[0].spade, null);
+  r = applyClaim(r.state, 0, rune('word', 'ember'));          // 5 base
+  assert.equal(r.events[0].damage, 12); assert.equal(r.state.players[0].spade, null);
   r = applyClaim(r.state, 0, rune('word', 'ember'));
-  assert.equal(r.events[0].damage, 10);
+  assert.equal(r.events[0].damage, 5);
   let s = applyClaim(newCombat(), 0, rune('poker', 'AS')).state;
   s = applyClaim(s, 0, rune('poker', '2S')).state;
   assert.ok(Math.abs(s.players[0].spade - 1.2) < 1e-9);

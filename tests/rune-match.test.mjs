@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, PHASE } from '../js/rune/match.js';
 import { newClient, reduce } from '../js/rune/client.js';
-import { TIMING } from '../js/rune/config.js';
+import { TIMING, COMBAT } from '../js/rune/config.js';
 
 /** Two clients wired to one Host. Messages are delivered in order; set drop/dup to simulate a bad network. */
 function harness({ seed = 5 } = {}) {
@@ -67,7 +67,7 @@ test('simultaneous claims: exactly one winner, damage applied once, clients conv
   const a = h.claim(0, w, { claimId: 'p0' }), b = h.claim(1, w, { claimId: 'p1' });
   assert.ok(a.ok && !b.ok && b.reason === 'taken');
   const { combat } = h.m.state;
-  assert.equal(combat.players[1].hp, 100 - w.value.length * 2); assert.equal(combat.players[0].hp, 100);
+  assert.equal(combat.players[1].hp, 100 - w.value.length * COMBAT.wordDamagePerLetter); assert.equal(combat.players[0].hp, 100);
   assert.deepEqual(h.clients[0].combat, h.clients[1].combat); assert.deepEqual(h.clients[0].combat, combat);
   assert.equal(h.played[0].filter((e) => e.t === 'attack').length, 1);
 });
