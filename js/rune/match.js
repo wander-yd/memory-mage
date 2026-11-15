@@ -13,7 +13,9 @@ const OWNER = ['player1', 'player2'];
 
 /** emit(message, to) is called with to = 'all' | 0 | 1. The caller delivers it (locally for the Host, over P2P for the Guest,
  *  or to the computer opponent in single player). vitals: optional [{hp, maxHp}, {hp, maxHp}] starting health per player. */
-export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>> 0, vitals }) {
+export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>> 0, vitals, board: boardOptions, memorizeSeconds }) {
+  // Single player can change these per match (a campaign level): which suits appear, and a longer memorize phase.
+  const memorizeMs = () => (memorizeSeconds ?? TIMING.memorizeSeconds) * 1000;
   const M = { phase: PHASE.WAITING, roundId: 0, round: 0, seq: 0, board: null, combat: newCombat(vitals),
     ready: [false, false], connected: [false, false], deadline: 0, handled: new Map(), endReason: null, endBy: null, summary: null,
     locks: new Map() };                                  // `${who}:${coordinate}` → time the cell unlocks for that player
@@ -49,7 +51,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
 
   function startRound(now) {
     M.roundId++; M.round++; M.handled.clear(); M.locks.clear(); M.summary = null;
-    M.board = generateBoard(seedFn(), M.round); M.combat = resetRound(M.combat); M.ready = [false, false];
+    M.board = generateBoard(seedFn(), M.round, boardOptions); M.combat = resetRound(M.combat); M.ready = [false, false];
     M.phase = PHASE.READY; M.deadline = now + TIMING.readyTimeoutSeconds * 1000;
     phaseChanged();
   }
@@ -80,7 +82,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
       if (!(M.ready[0] && M.ready[1])) return;
       if (M.round === 1 && TIMING.startCountdownSeconds > 0) {   // a match opens with a short countdown; later rounds go straight in
         M.phase = PHASE.COUNTDOWN; M.deadline = now + TIMING.startCountdownSeconds * 1000;
-      } else { M.phase = PHASE.MEMORIZING; M.deadline = now + TIMING.memorizeSeconds * 1000; }
+      } else { M.phase = PHASE.MEMORIZING; M.deadline = now + memorizeMs(); }
       phaseChanged();
     },
 
@@ -88,7 +90,7 @@ export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>>
     tick(now) {
       if (M.phase === PHASE.READY && now >= M.deadline) return endMatch('ready-timeout');
       if (M.phase === PHASE.COUNTDOWN && now >= M.deadline) {
-        M.phase = PHASE.MEMORIZING; M.deadline = now + TIMING.memorizeSeconds * 1000; phaseChanged(); return;
+        M.phase = PHASE.MEMORIZING; M.deadline = now + memorizeMs(); phaseChanged(); return;
       }
       if (M.phase === PHASE.MEMORIZING && now >= M.deadline) {
         M.phase = PHASE.RECALLING;                         // in sudden death the deadline is the idle limit, renewed by every claim

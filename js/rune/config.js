@@ -71,14 +71,55 @@ export const PERSONAS = {
 
 /** The campaign, in order. Skill: memory = chance to remember a rune (before the persona's taste), typeMs = time per
  *  character, mistake = chance a remembered rune is remembered wrong, reactMs = delay before the first claim of a round,
- *  thinkMs = pause between claims. hp = the opponent's starting and maximum health. All are starting points for playtesting. */
+ *  thinkMs = pause between claims. hp = the opponent's starting and maximum health. All are starting points for playtesting.
+ *  Teaching: suits = which poker suits can appear (each level adds one; [] = words and numbers only), memorizeSeconds =
+ *  a longer memorize phase for the first levels (omit for the normal TIMING value), lesson = the card shown before the
+ *  level: a title and lines of plain text. */
 export const CAMPAIGN = [
-  { persona: 'fire',     memory: 0.35, typeMs: 450, mistake: 0.15, reactMs: 1600, thinkMs: 900, hp: 100 },
-  { persona: 'ice',      memory: 0.42, typeMs: 380, mistake: 0.12, reactMs: 1350, thinkMs: 750, hp: 100 },
-  { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100 },
-  { persona: 'thunder',  memory: 0.57, typeMs: 270, mistake: 0.08, reactMs: 1000, thinkMs: 520, hp: 100 },
-  { persona: 'star',     memory: 0.63, typeMs: 230, mistake: 0.06, reactMs: 850,  thinkMs: 430, hp: 100 },
-  { persona: 'archmage', memory: 0.72, typeMs: 200, mistake: 0.04, reactMs: 700,  thinkMs: 350, hp: 120 },
+  { persona: 'fire',     memory: 0.35, typeMs: 450, mistake: 0.15, reactMs: 1600, thinkMs: 900, hp: 100,
+    suits: [], memorizeSeconds: 22,
+    lesson: { title: '怎么玩', lines: [
+      '先记：板上有 25 个符文，先显示 22 秒（之后的关卡会慢慢变短），尽量记住每个格子是什么。',
+      '再抢：符文变成「?」后，把鼠标移到格子上直接打字，打对就自动认领，不用按 Enter。电脑也在抢，谁先打对归谁。',
+      '单词：攻击对手，单词越长伤害越高（每个字母 2 点）。',
+      '数字：每个给你 3 点护盾，护盾先替你挡伤害。',
+      '打满长度还不对，这一格会锁 1.5 秒，先去抢别的。把对手的生命打到 0 就赢了。',
+    ] } },
+  { persona: 'ice',      memory: 0.42, typeMs: 380, mistake: 0.12, reactMs: 1350, thinkMs: 750, hp: 100,
+    suits: ['D'], memorizeSeconds: 18,
+    lesson: { title: '新符文：♦ 方块', lines: [
+      '扑克牌输入「点数 + 花色的英文首字母」：方块是 D，例如 7D、10D、QD、AD。',
+      '方块的伤害 = 你现在的护盾 × 倍率（2 是 1.2 倍，A 是 2.4 倍），而且不消耗护盾。',
+      '所以先抢数字攒盾，再打方块。冰法师也是这么打的：别让它把方块都抢走。',
+    ] } },
+  { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100,
+    suits: ['D', 'H'],
+    lesson: { title: '新符文：♥ 红心', lines: [
+      '红心输入 H，例如 5H、KH。认领后回复生命：2 回 2 点，J/Q/K/A 回 11/12/13/14 点，不会超过上限。',
+      '记忆时间从这关起是正常的 15 秒。',
+      '圣疗师会一直回血。抢走它的红心，它就拖不下去。',
+    ] } },
+  { persona: 'thunder',  memory: 0.57, typeMs: 270, mistake: 0.08, reactMs: 1000, thinkMs: 520, hp: 100,
+    suits: ['D', 'H', 'S'],
+    lesson: { title: '新符文：♠ 黑桃', lines: [
+      '黑桃输入 S，例如 8S、AS。认领后，你的下一个单词伤害乘 1.2（2）到 2.4（A）倍。新的黑桃会替换旧的。',
+      '先拿黑桃，再打一个长单词，伤害最高。',
+      '雷法师拿到黑桃后就会去抢长单词：看到它拿了黑桃，就先把长单词抢走。',
+    ] } },
+  { persona: 'star',     memory: 0.63, typeMs: 230, mistake: 0.06, reactMs: 850,  thinkMs: 430, hp: 100,
+    suits: ['D', 'H', 'S', 'C'],
+    lesson: { title: '新符文：♣ 梅花', lines: [
+      '梅花输入 C，例如 6C、QC。认领后给对手一个星座封印：点数是几，就有几颗星（A 是 14 颗）。',
+      '被封印的人要按编号 1、2、3… 依次点星星（也可以按住鼠标拖过去），连完才能继续认领。',
+      '星术师会不停封印你。被封印时别慌，连得越快，越早回来抢。',
+    ] } },
+  { persona: 'archmage', memory: 0.72, typeMs: 200, mistake: 0.04, reactMs: 700,  thinkMs: 350, hp: 120,
+    suits: ['D', 'H', 'S', 'C'],
+    lesson: { title: '最终关：大法师', lines: [
+      '所有符文都会出现。大法师有 120 点生命。',
+      '它没有固定偏好：血少时抢红心，盾厚时打方块，有黑桃时抢长单词，落后时封印你。',
+      '用你在前面几关学到的一切打败它。',
+    ] } },
 ];
 /** Free battle (unlocked after the campaign): any persona, with the skill of one campaign level. */
 export const FREE_DIFFICULTY = [

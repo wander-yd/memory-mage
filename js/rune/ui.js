@@ -28,6 +28,8 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
       <div class="cells"></div>
     </div>
     <div class="rune-toast" role="status" aria-live="polite"></div>
+    <div class="rune-hint" role="status" aria-live="polite" hidden></div>
+    <div class="rune-tip" aria-hidden="true" hidden>扑克牌：点数 + 花色字母　♥ H　♦ D　♠ S　♣ C　例如 7H、10D、QS、AC</div>
     <div class="rune-count" hidden aria-live="assertive"><b></b><span>比赛即将开始</span></div>
     <div class="rune-net" hidden role="status"></div>
     <div class="constellation" hidden role="dialog" aria-label="星座封印"><div class="ct"></div><svg viewBox="0 0 ${FIELD.w} ${FIELD.h}" preserveAspectRatio="xMidYMid meet"></svg></div>`;
@@ -74,6 +76,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
     if (next === S.sel) return;
     const prev = S.sel; S.sel = next; S.buf = '';             // moving to another cell starts a fresh answer
     if (prev) paintCell(prev); if (next) paintCell(next);
+    root.querySelector('.rune-tip').hidden = !(next && S.runes.get(next)?.type === 'poker');   // how to type a card
   }
   // Remember the cell under the pointer even when claiming is off, so a resting mouse works the moment recall starts.
   grid.addEventListener('pointermove', (e) => { const c = e.target.closest('.cell'); S.hover = c ? c.dataset.c : null; select(S.hover); });
@@ -141,6 +144,11 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
       });
     },
     setStill(still) { root.classList.toggle('still', still); },
+    /** A longer-lived explanation under the board (first-time help). Replaces any hint already showing. */
+    hint(text, ms = 7000) {
+      const h = $('.rune-hint'); h.textContent = text; h.hidden = false;
+      clearTimeout(api._hintT); api._hintT = setTimeout(() => { h.hidden = true; }, ms);
+    },
     show(visible) { grid.parentElement.hidden = !visible; if (!visible) cs.hidden = true; },
     /** New round or match: forget per-cell locks and typing. */
     clearInput() { S.locks.clear(); S.buf = ''; S.sel = null; },

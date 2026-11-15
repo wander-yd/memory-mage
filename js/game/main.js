@@ -139,6 +139,7 @@ const REASON = { wrong: '不对，这格锁 1.5 秒', taken: '被对手抢先了
 function onRejected(msg) {
   const coord = G.pending.get(msg.claimId); G.pending.delete(msg.claimId);
   if (coord) ui.claimResult(coord, false, msg.reason);
+  if (msg.reason === 'wrong') hintOnce('wrong', '打满长度还不对：这一格对你锁 1.5 秒。先去抢别的格子，等一下再回来。');
   if (REASON[msg.reason]) ui.toast(REASON[msg.reason], 'bad');
 }
 
@@ -164,6 +165,8 @@ function handle(msg) {
   if (client.needsSnapshot && G.role === 'guest' && nowMs() - G.lastSnapAsk > 1000) { G.lastSnapAsk = nowMs(); G.link.send({ t: 'REQUEST_SNAPSHOT' }); }
   if (before.roundId !== client.roundId) ui.clearInput();
   if (before.phase !== client.phase && client.phase === 'MEMORIZING') ui.toast('记住所有符文！');
+  if (before.phase !== client.phase && client.phase === 'RECALLING') hintOnce('recall', '把鼠标移到有符文的格子上，直接打字。打对就自动认领，不用按 Enter。');
+  if (!before.challenge && client.challenge) hintOnce('club', '你被梅花封印了：按编号 1、2、3… 依次点星星（或按住鼠标拖过去），连完才能继续认领。');
   if (before.phase !== client.phase && client.phase === 'RECALLING') ui.toast(client.sudden ? `突然死亡：先认领 ${SUDDEN_DEATH.winCount} 个获胜，${SUDDEN_DEATH.idleSeconds} 秒没人认领就结算` : '开始回忆：鼠标悬停符文直接打字，打对自动认领');
   render();
   if (client.phase === 'READY' && G.readyFor !== client.roundId) {
@@ -313,18 +316,38 @@ function soloLobby() {
        <label class="c muted small">难度 <select id="freeDiff" style="width:auto">${FREE_DIFFICULTY.map((d, i) => `<option value="${i}" ${i === 1 ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
        <button type="button" id="freeGo">开始自由对战</button></div>`
     : `<p class="muted small">通关全部 ${CAMPAIGN.length} 关后开放自由对战（任选对手和难度）。</p>`;
-  return `<h2 class="title">单人战役：对战电脑法师</h2><div class="levels">${levels}</div>${free}<hr class="sep">`;
+  return `<h2 class="title">单人战役：对战电脑法师</h2><p class="muted small">第一次玩？从第 1 关开始，每关开打前会教一种新符文。<button type="button" id="howTo">完整规则</button></p>
+    <div class="levels">${levels}</div>${free}<hr class="sep">`;
 }
 function mountSoloLobby() {
+  $('howTo')?.addEventListener('click', () => { setMenu(true); const d = menu.querySelector('details'); if (d) d.open = true; });
   view.querySelectorAll('.lvl[data-level]').forEach((b) => b.addEventListener('click', () => startCampaign(+b.dataset.level)));
   $('freeGo')?.addEventListener('click', () => {
     const persona = $('freePersona').value, d = FREE_DIFFICULTY[+$('freeDiff').value];
     startSolo({ mode: 'free', level: d.level, persona, skill: CAMPAIGN[d.level], hp: VITALS.startHp });
   });
 }
+/** Before each campaign level: who the opponent is and what this level teaches. Nothing runs until "开始". */
 function startCampaign(level) {
   const lv = CAMPAIGN[level]; if (!lv) return;
-  startSolo({ mode: 'campaign', level, persona: lv.persona, skill: lv, hp: lv.hp });
+  stopSession(); G.client = newClient(); G.panelKey = ''; render(); ui.show(false); ui.setClock('', null);
+  const P = PERSONAS[lv.persona], tag = level === CAMPAIGN.length - 1 ? 'BOSS' : `第 ${level + 1} 关`;
+  const lines = (lv.lesson?.lines || []).map((t) => `<li>${esc(t)}</li>`).join('');
+  showScreen(`<div class="lesson"><div class="eyebrow">${tag} · 对手：${esc(P.name)}</div>
+    <h2 class="title">${esc(lv.lesson?.title || P.name)}</h2><ul>${lines}</ul>
+    <p class="muted small">${esc(P.name)}：${esc(P.blurb)}${lv.hp !== VITALS.startHp ? `生命 ${lv.hp}。` : ''}</p>
+    <div class="row"><button type="button" class="primary" id="lessonGo">开始</button><button type="button" id="lessonBack">返回大厅</button></div></div>`);
+  $('lessonGo').addEventListener('click', () => startSolo({ mode: 'campaign', level, persona: lv.persona, skill: lv, hp: lv.hp,
+    board: { suits: lv.suits }, memorizeSeconds: params.has('fast') && isLocalhost ? undefined : lv.memorizeSeconds }));
+  $('lessonBack').addEventListener('click', () => lobby());
+  $('lessonGo').focus({ preventScroll: true });
+}
+/** First-time help: each hint shows once per browser, then never again. */
+const HINT_KEY = 'mmage.hints.v1';
+function hintOnce(id, text) {
+  const seen = readJson(HINT_KEY, {});
+  if (seen[id]) return;
+  seen[id] = 1; writeJson(HINT_KEY, seen); ui.hint(text);
 }
 function startSolo(solo) {
   stopSession();
@@ -367,6 +390,7 @@ function beginMatch() {
   G.bot = null;
   const match = createMatch({
     vitals: G.solo ? [{}, { hp: G.solo.hp, maxHp: G.solo.hp }] : undefined,
+    board: G.solo?.board, memorizeSeconds: G.solo?.memorizeSeconds,
     emit: (msg, to) => {
       if (to === 'all' || to === 0) handle(msg);
       if (to !== 'all' && to !== 1) return;
