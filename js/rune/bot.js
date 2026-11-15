@@ -104,7 +104,8 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
       if (c.challenge) {                                   // sealed by a Club: solve the constellation, nothing else
         if (!B.solving || B.solving.id !== c.challenge.id) {
           const [lo, hi] = skill.starMs || T.constellation.perStarMs;
-          B.solving = { id: c.challenge.id, at: now + T.constellation.baseMs + c.challenge.stars * (lo + rng() * (hi - lo)) };
+          const solveMs = T.constellation.baseMs + c.challenge.stars * (lo + rng() * (hi - lo));
+          B.solving = { id: c.challenge.id, at: now + Math.min(skill.sealCapMs ?? T.constellation.capMs, solveMs) };
           B.target = null;
         }
         if (now >= B.solving.at) {
