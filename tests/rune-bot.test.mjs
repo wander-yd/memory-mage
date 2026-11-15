@@ -289,7 +289,7 @@ test('builders go back to back: Ice chains Numbers, Fire chains Words', () => {
   assert.ok(fire.pairs > 20 && fire.share > 0.8, `fire word→word ${fire.share}`);
 });
 
-test('Ice switches to Diamonds once its Shield is thick, grabs them faster, and spaces them out', () => {
+test('Ice switches to Diamonds once its Shield is thick, grabs them faster, and may take them back to back', () => {
   const firstD = (shield) => {
     let at = 0, n = 0;
     for (let i = 0; i < 20; i++) {
@@ -303,7 +303,7 @@ test('Ice switches to Diamonds once its Shield is thick, grabs them faster, and 
   const thin = firstD(0), thick = firstD(15);
   assert.ok(thick < thin * 0.6, `KD at ${thick} ms with 15 Shield vs ${thin} ms with none`);
   const d = backToBack(Array.from({ length: 20 }, (_, i) => playRound(focusedGame({ persona: 'ice', seed: i, cards: ['KD', 'QD', 'JD'], me: { shield: 15 } }))), 'diamond');
-  assert.ok(d.pairs > 15 && d.share < 0.25, `diamond→diamond ${d.share}`);
+  assert.ok(d.pairs > 15 && d.share > 0.5, `diamond→diamond ${d.share}`);
 });
 
 test('Healer builds Shield at full health and only goes for Hearts once hurt', () => {
@@ -325,4 +325,10 @@ test('a badly hurt Healer often takes two Hearts in a row; a lightly hurt one mo
   const bad = chain(55), light = chain(92);
   assert.ok(bad.pairs > 20 && light.pairs > 10, `pairs ${bad.pairs} / ${light.pairs}`);
   assert.ok(bad.share > light.share + 0.2 && light.share < 0.3, `heart→heart badly hurt ${bad.share}, lightly ${light.share}`);
+});
+
+test('Spades still keep a gap (only Words, Numbers and Diamonds may go back to back)', () => {
+  const s = backToBack(Array.from({ length: 30 }, (_, i) => playRound(focusedGame({ persona: 'thunder', seed: i, cards: ['AS', 'KS', 'QS', 'JS'] }))), 'spade');
+  assert.ok(s.pairs > 20 && s.share < 0.25, `spade→spade ${s.share} over ${s.pairs}`);
+  assert.deepEqual([...BOT_TUNING.signature.noGapKinds].sort(), ['diamond', 'number', 'word']);
 });
