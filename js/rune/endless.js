@@ -15,7 +15,13 @@ export function waveSkill(wave) {
     thinkMs: Math.max(g.thinkMsMin, base.thinkMs * f),
     reactMs: Math.max(g.reactMsMin, base.reactMs * f),
     starMs: base.starMs.map((ms, i) => Math.max(g.starMsMin[i], ms * f)),
-    sealCapMs: Math.max(g.sealCapMsMin, base.sealCapMs * f) };
+    sealCapMs: Math.max(g.sealCapMsMin, base.sealCapMs * f),
+    style: waveStyle(base.style, k) };
+}
+/** Past the campaign, opponents get harder to read: less focus on their signature, more switching (half of what focus loses). */
+function waveStyle(st, k) {
+  const g = E.growth, focus = Math.max(g.focusMin, st.focus - g.focus * k);
+  return { ...st, focus, switch: Math.min(g.switchMax, st.switch + (st.focus - focus) / 2) };
 }
 export function foeHpFor(wave) {
   const hp = Math.min(E.foeHp.max, E.foeHp.start + E.foeHp.perWave * (wave - 1));
