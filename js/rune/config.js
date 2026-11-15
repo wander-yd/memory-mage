@@ -134,3 +134,23 @@ export const BOT_TUNING = {
   /** Adaptive (boss) taste, checked in order: the first rule that fits picks the persona to play like. */
   adaptive: { lowHp: 45, shield: 12, behindBy: 3 },
 };
+
+// ---------------------------------------------------------------- endless mode
+/** Endless: opponents one after another until you lose. Your health carries over, with a small heal between waves.
+ *  Waves 1-6 use the campaign levels' skill in order; after that every wave gets stronger by `growth`, down to the floors. */
+export const ENDLESS = {
+  playerHp: 100, healBetween: 25,
+  foeHp: { start: 60, perWave: 10, max: 150 },
+  bossEvery: 5, bossHpBonus: 30,                     // every 5th wave is the Archmage, with extra health
+  growth: { memory: 0.03, memoryMax: 0.9, speed: 0.95, mistake: 0.005, mistakeMin: 0.02,
+    typeMsMin: 140, thinkMsMin: 250, reactMsMin: 500, starMsMin: [300, 450] },
+  score: {
+    claim: 10,                                       // each rune you claim
+    comboStep: 2, comboMax: 20,                      // + comboStep × claims in a row without a miss (capped); a miss resets it
+    damage: 1,                                       // per point of damage that gets through to the opponent
+    waveClear: 100,                                  // × the wave number, for winning a wave
+    hpLeft: 2,                                       // per point of your health left when you win a wave
+    bossMultiplier: 2,                               // boss waves: the clear bonus (wave + health) is doubled
+  },
+  recentRuns: 10,
+};
