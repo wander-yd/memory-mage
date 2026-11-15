@@ -74,7 +74,7 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
     const pending=new Promise(resolve=>{release=resolve;});
     const elements=new Map(), applied=[];
     const el=id=>{
-      if(!elements.has(id))elements.set(id,{hidden:id==='gameMenu',handlers:{},attrs:{'aria-pressed':'true'},
+      if(!elements.has(id))elements.set(id,{hidden:id==='gameMenu',handlers:{},attrs:{'aria-pressed':'true'},textContent:'',querySelectorAll:()=>[],
         classList:{toggle(){}},addEventListener(k,f){this.handlers[k]=f},setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},focus(){}});
       return elements.get(id);
     };
@@ -85,7 +85,7 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
       mountRuneUi:()=>({show(){},render(){},setBadges(){},showConstellation(){},setClock(){},setStill(){},toast(){},claimResult(){},setCountdown(){},clearInput(){},setNetWarning(){}}),
       newClient:()=>({phase:'WAITING',combat:null,board:null}),reduce:(c)=>({client:c,events:[]}),createMatch(){},
       createBgm:()=>({onChange(){},toggle(){},setVolume(){},setOn(){},state:{on:true}}),hostRoom(){},joinRoom(){},normalizeCode:v=>v,withHeartbeat:v=>v,makeClock(){},steadyInterval:()=>()=>{},SUDDEN_DEATH:{round:15,winCount:13,idleSeconds:10},
-      VITALS:{startHp:100,maxHp:100},TIMING:{},
+      VITALS:{startHp:100,maxHp:100},TIMING:{},PERSONAS:{},CAMPAIGN:[],FREE_DIFFICULTY:[],createBot(){},readJson:(k,f)=>f,writeJson(){},
       URLSearchParams,location:{search:'',hostname:'example.com'},window:{addEventListener(){}},
       document:{querySelector:()=>el('tools'),addEventListener(){}},
       clearInterval(){},setInterval(){},setTimeout(){},console,

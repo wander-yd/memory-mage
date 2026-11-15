@@ -91,3 +91,13 @@ summary{cursor:pointer}
 .game-ui.gameover .eyebrow{font-size:clamp(10px,1.1cqw,14px);letter-spacing:.3em}
 .game-ui.gameover .title{margin:0;font-size:clamp(18px,3cqw,38px)!important;line-height:1.1}
 .game-ui.gameover .title.win{color:#ffe08a}.game-ui.gameover .title.lose{color:#ff9a8a}
+/* Single player: campaign level picker in the lobby. */
+.levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px;width:100%}
+.lvl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:8px 10px;white-space:normal;line-height:1.3}
+.lvl small{font-size:.8em;letter-spacing:.12em;color:var(--gold)}
+.lvl b{font-size:1.15em}
+.lvl span{font-size:.85em;color:var(--muted)}
+.lvl em{font-style:normal;font-size:.8em;color:var(--gold)}
+.lvl.done{border-color:var(--gold)}
+.lvl:disabled{opacity:.45}
+.lobby .sep{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}

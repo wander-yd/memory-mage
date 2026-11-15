@@ -50,3 +50,50 @@ export const WORDS = [
   'midnight', 'moonbeam', 'sunlight', 'starfall', 'treasure', 'mountain',
   'butterfly', 'wanderer', 'lightning', 'knowledge',
 ];
+
+// ---------------------------------------------------------------- single player
+/** Computer opponents. Each one has a fixed taste for six kinds of rune; a higher weight means it goes for that kind first
+ *  and remembers it more often (see BOT_TUNING.memoryFromWeight). `adaptive` personas switch taste by situation instead. */
+export const PERSONAS = {
+  fire:    { name: '火法师', blurb: '偏爱单词，擅长速攻，专抢长单词。',
+             weights: { word: 1.8, number: 0.5, diamond: 0.6, spade: 0.8, heart: 0.5, club: 0.6 } },
+  ice:     { name: '冰法师', blurb: '先用数字攒盾，再用方块把盾一次打出来。',
+             weights: { word: 0.6, number: 3.0, diamond: 1.8, spade: 0.5, heart: 0.6, club: 0.5 } },
+  healer:  { name: '圣疗师', blurb: '一直回血，和你打持久战。',
+             weights: { word: 0.7, number: 1.2, diamond: 0.6, spade: 0.5, heart: 2.4, club: 0.6 } },
+  thunder: { name: '雷法师', blurb: '先拿黑桃倍率，再用长单词打出一记重击。',
+             weights: { word: 1.3, number: 0.5, diamond: 0.6, spade: 2.4, heart: 0.5, club: 0.6 } },
+  star:    { name: '星术师', blurb: '不停用梅花封印你，打乱你的节奏。',
+             weights: { word: 0.8, number: 0.6, diamond: 0.6, spade: 0.6, heart: 0.6, club: 2.6 } },
+  archmage:{ name: '大法师', blurb: '最终 Boss：五种打法都会，按局势随时切换。', adaptive: true,
+             weights: { word: 1, number: 1, diamond: 1, spade: 1, heart: 1, club: 1 } },
+};
+
+/** The campaign, in order. Skill: memory = chance to remember a rune (before the persona's taste), typeMs = time per
+ *  character, mistake = chance a remembered rune is remembered wrong, reactMs = delay before the first claim of a round,
+ *  thinkMs = pause between claims. hp = the opponent's starting and maximum health. All are starting points for playtesting. */
+export const CAMPAIGN = [
+  { persona: 'fire',     memory: 0.35, typeMs: 450, mistake: 0.15, reactMs: 1600, thinkMs: 900, hp: 100 },
+  { persona: 'ice',      memory: 0.42, typeMs: 380, mistake: 0.12, reactMs: 1350, thinkMs: 750, hp: 100 },
+  { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100 },
+  { persona: 'thunder',  memory: 0.57, typeMs: 270, mistake: 0.08, reactMs: 1000, thinkMs: 520, hp: 100 },
+  { persona: 'star',     memory: 0.63, typeMs: 230, mistake: 0.06, reactMs: 850,  thinkMs: 430, hp: 100 },
+  { persona: 'archmage', memory: 0.72, typeMs: 200, mistake: 0.04, reactMs: 700,  thinkMs: 350, hp: 120 },
+];
+/** Free battle (unlocked after the campaign): any persona, with the skill of one campaign level. */
+export const FREE_DIFFICULTY = [
+  { id: 'easy', name: '简单', level: 0 }, { id: 'normal', name: '普通', level: 2 }, { id: 'hard', name: '困难', level: 5 },
+];
+
+export const BOT_TUNING = {
+  memoryFromWeight: 0.5,       // remember chance × weight^this (0 = taste doesn't affect memory), capped by memoryCap
+  memoryCap: 0.97,
+  noise: 0.25,                 // ± random share added to every rune's score, so the order changes from game to game
+  denyShare: 0.5,              // how much the bot also values taking a rune away from you (your gain from it × this)
+  lowHp: 40, lowHpHeart: 2,    // at or below lowHp, Hearts score × lowHpHeart
+  highRank: 13, highRankBonus: 1.3,   // K and A are worth grabbing whatever the persona
+  wrongPauseMs: 600,           // extra pause after a miss
+  constellation: { baseMs: 900, perStarMs: [500, 900] },   // time to solve a Club puzzle: base + stars × random in range
+  /** Adaptive (boss) taste, checked in order: the first rule that fits picks the persona to play like. */
+  adaptive: { lowHp: 45, shield: 12, behindBy: 3 },
+};
