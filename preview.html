@@ -8,6 +8,7 @@
 <link rel="icon" href="assets/icons/fireball.png">
 <link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="css/scene.css">
+<link rel="stylesheet" href="css/rune.css">
 </head>
 <body>
 <header class="topbar">
@@ -21,6 +22,7 @@
   <div class="stage" id="stage">
     <canvas id="gl" aria-label="分层视差预览"></canvas>
     <div class="hud" id="hud"></div>
+    <div class="rune-layer" id="runeLayer"></div>
     <div class="hint" id="hint">移动鼠标 / 拖动</div>
     <button type="button" class="fsbtn" id="fsBtn" title="全屏（F）">全屏</button>
   </div>
@@ -64,9 +66,9 @@
       <label for="nameB">玩家 B 名字<input type="text" id="nameB" value="Player B" maxlength="14"></label>
       <label for="hpB">玩家 B 血量<input type="range" id="hpB" min="0" max="100" value="64"></label>
       <label for="roundN">回合<input type="number" id="roundN" min="1" max="99" value="3"></label>
-      <label for="budgetN">记忆时间（秒）<input type="number" id="budgetN" min="1" max="999" value="30"></label>
+      <label for="boardView">符文板<select id="boardView"><option value="memorize">记忆阶段（显示答案）</option><option value="recall" selected>回忆阶段（已被认领一些）</option><option value="off">隐藏</option></select></label>
     </div>
-    <p class="muted small" id="picked">技能卡可以直接在画面里点选。还没有选技能。</p>
+    <div class="row"><button type="button" id="newBoard">换一块符文板</button><span class="muted small">符文板和对战页用的是同一套界面，这里只能看，不能打字。对战时符文板出现，镜头会停在中间；这里为了调视差，镜头照常移动。</span></div>
   </section>
 
   <section class="panel">

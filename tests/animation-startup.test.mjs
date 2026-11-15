@@ -26,7 +26,8 @@ function harness(page) {
     flickVal:()=>0, fx:{}, sceneFx:{}, saveFx(){}, clearFx(){}, saveFps(){}, clearFps(){},currentSceneId:()=> 'terrace',
     mageLook(){}, torchCalls(){}, layerCall(){}, spriteOf(){}, loopFrame(){}, pointerTarget:()=>[1,1],
     $:element, clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),lerp:(a,b,t)=>a+(b-a)*t,sstep:()=>0,esc:v=>v,ease:v=>v,wait:async()=>{},
-    mountHud:()=>({cards:[],setHp(){},setName(){},setRound(){},setBudget(){}}),
+    mountHud:()=>({setHp(){},setName(){},setRound(){}}),
+    mountRuneUi:()=>({render(){},show(){},setClock(){},setBadges(){}}), generateBoard:()=>({runes:[]}),
   };
   const source=readFileSync(new URL(page==='duel'?'../js/game/stage.js':'../js/scene/main.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'').replace('export async function createBattleStage','async function createBattleStage');
   const ctx=vm.createContext(context);
@@ -51,6 +52,17 @@ test('Duel starts animated, idles automatically, resumes manual movement and ret
   assert.ok(Math.abs(h.frames.at(-1).off[0]-(prev+(autoTarget-prev)*.06))<1e-9);
   api.setAnim(false);h.tick(3817);assert.equal(h.frames.at(-1).anim,false);
   api.setAnim(true);h.tick(3833);assert.equal(h.frames.at(-1).anim,true);
+});
+
+test('Duel camera eases to centre and holds still while the rune board is up, then moves again',async()=>{
+  const h=harness('duel'); const api=await h.loaded();
+  h.point(100);for(let t=116;t<1000;t+=16)h.tick(t);
+  assert.ok(h.frames.at(-1).off[0]>30,'follows the pointer before the board');
+  api.setCalm(true);
+  for(let t=1000;t<4000;t+=16){h.point(t);h.tick(t);}
+  assert.ok(Math.abs(h.frames.at(-1).off[0])<0.5&&Math.abs(h.frames.at(-1).off[1])<0.5,'pointer and sway ignored');
+  api.setCalm(false);h.point(4000);for(let t=4016;t<5000;t+=16)h.tick(t);
+  assert.ok(h.frames.at(-1).off[0]>30,'follows the pointer again');
 });
 
 test('Preview loads with animation and sway enabled',async()=>{
@@ -91,7 +103,7 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
       clearInterval(){},setInterval(){},setTimeout(){},console,
     });
     if(turnOff)el('animBtn').handlers.click();
-    release({setAnim:v=>applied.push(v)});
+    release({setAnim:v=>applied.push(v),setCalm(){}});
     for(let i=0;i<10;i++)await Promise.resolve();
     assert.deepEqual(applied,[!turnOff]);
     assert.equal(el('animBtn').attrs['aria-pressed'],String(!turnOff));

@@ -19,6 +19,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
 
   const S = {
     cur: [0, 0], target: [0, 0], anim: true, lastInput: performance.now(),
+    calm: false,               // rune board on screen: camera eases back to centre and holds still
     shield: [0, 0],            // 0..1 visibility of each mage's shield
     shieldHit: [0, 0],         // flash when a shield blocks
     hit: [0, 0],               // white flash on a mage
@@ -171,8 +172,8 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   // ---------- loop ----------
   function tick(t) {
     const automatic = t - S.lastInput > 1800;
-    const target = automatic ? [Math.sin(t / 1700) * 0.9, Math.sin(t / 2600) * 0.6] : S.target;
-    stepMotion(S.cur, motionOffset(target, automatic), 0.06);
+    const target = S.calm ? [0, 0] : automatic ? [Math.sin(t / 1700) * 0.9, Math.sin(t / 2600) * 0.6] : S.target;
+    stepMotion(S.cur, motionOffset(target, automatic && !S.calm), 0.06);
     draw(); requestAnimationFrame(tick);
   }
   const point = (e) => { S.target = pointerTarget(stage, e); S.lastInput = performance.now(); };
@@ -283,7 +284,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   /** Start of a new round: shields last one round only. */
   function newRound() { epoch++; S.shield = [0, 0]; S.shieldHit = [0, 0]; S.charge = [0, 0]; S.ball = null; S.redCastT0 = 0; }
   function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; S.sparks = []; runeChain = Promise.resolve(); backlog = 0; }
-  return { play, newRound, reset, queueRune, setShields, setAnim(v) { S.anim = v; } };
+  return { play, newRound, reset, queueRune, setShields, setAnim(v) { S.anim = v; }, setCalm(v) { S.calm = !!v; } };
 }
 
 
