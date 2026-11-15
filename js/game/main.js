@@ -9,7 +9,9 @@ import { mountScenePicker } from '../shared/scenes.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
 import { createBgm } from '../shared/bgm.js';
 import { mountHud } from '../scene/hud.js';
-import { VITALS, TIMING, SUDDEN_DEATH } from '../rune/config.js';
+import { VITALS, TIMING, SUDDEN_DEATH, PERSONAS, CAMPAIGN, FREE_DIFFICULTY } from '../rune/config.js';
+import { createBot } from '../rune/bot.js';
+import { readJson, writeJson } from '../shared/storage.js';
 import { $, esc } from '../shared/util.js';
 
 mountScenePicker($('scenePick'));
@@ -81,7 +83,9 @@ if (isLocalhost && params.get('sd')) SUDDEN_DEATH.round = Number(params.get('sd'
 const G = { role: null, you: 0, client: newClient(), match: null, link: null, room: null, clock: null,
   readyFor: 0, fxBusy: 0, claimSeq: 0, pending: new Map(), panelKey: '', lastSnapAsk: 0, stopTick: null,
   shown: null,                 // what the HUD shows while combat animations are still playing (null = the real state)
-  peerVis: 'visible', hiddenSince: null, hiddenLong: false };
+  peerVis: 'visible', hiddenSince: null, hiddenLong: false,
+  solo: null,                  // single player: { mode: 'campaign' | 'free', level, persona, skill, recorded }
+  bot: null };
 let stage = null;
 const hud = mountHud($('hud'), { deck: false });
 const nowMs = () => Date.now();
@@ -103,6 +107,7 @@ ui.show(false);
 // ---------- HUD ----------
 function names() {
   const you = G.you;
+  if (G.solo) { hud.setName(0, 'YOU · RED'); hud.setName(1, PERSONAS[G.solo.persona].name); return; }
   hud.setName(0, you === 0 ? 'YOU · RED' : 'OPPONENT · RED'); hud.setName(1, you === 1 ? 'YOU · BLUE' : 'OPPONENT · BLUE');
 }
 /** HP, Shield and buff chips follow the animations: they change when a spell lands, never before.
@@ -110,7 +115,8 @@ function names() {
 const shownPlayers = () => G.shown || G.client.combat?.players || null;
 function syncHud() {
   const p = shownPlayers();
-  [0, 1].forEach((i) => hud.setHp(i, p ? p[i].hp : VITALS.startHp, VITALS.maxHp));
+  const maxOf = (i) => G.client.combat?.players[i]?.maxHp ?? VITALS.maxHp;   // a boss can have more than the usual 100
+  [0, 1].forEach((i) => hud.setHp(i, p ? p[i].hp : maxOf(i), maxOf(i)));
   hud.setRound(G.client.round ? (G.client.sudden ? '突然死亡' : 'ROUND ' + G.client.round) : 'ROUND 1');
   names();
   if (p) ui.setBadges({ players: p }, G.you);
@@ -200,9 +206,11 @@ function renderPanel() {
     const p = c.combat?.players, me = G.you;
     const stats = p ? `<p class="muted">共 ${c.round} 回合 · 生命 你 ${p[me].hp} / 对手 ${p[1 - me].hp} · 护盾 你 ${p[me].shield} / 对手 ${p[1 - me].shield} · 板上已显示所有答案</p>` : '';
     showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">GAME OVER</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (sd ? `<p class="muted">${sd}</p>` : '') + stats}</div>
-      <div class="row go-actions">${G.role === 'host' && !why ? '<button type="button" class="primary" id="rematch">再来一局</button>' : ''}${G.role === 'guest' && !why ? '<span class="muted">等待房主开始下一局…</span>' : ''}
+      <div class="row go-actions">${G.solo && soloNext(won) ? '<button type="button" class="primary" id="nextLevel">下一关</button>' : ''}${G.role === 'host' && !why ? `<button type="button" ${G.solo && soloNext(won) ? '' : 'class="primary"'} id="rematch">再来一局</button>` : ''}${G.role === 'guest' && !why ? '<span class="muted">等待房主开始下一局…</span>' : ''}
       <button type="button" id="toLobby">返回大厅</button></div></div>`, 'gameover');
     $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', leave);
+    $('nextLevel')?.addEventListener('click', () => startCampaign(G.solo.level + 1));
+    if (G.solo) recordSolo(won, c);
   }
 }
 
@@ -240,12 +248,13 @@ function linkLostDetail(reason) {
 function lobby(message = '') {
   stopSession();
   G.client = newClient(); G.panelKey = ''; render(); ui.show(false); ui.setClock('', null);
-  showScreen(`<div class="lobby"><div class="eyebrow">Memory Mage · 符文记忆对战</div><h2 class="title">创建或加入房间</h2>
+  showScreen(`<div class="lobby"><div class="eyebrow">Memory Mage · 符文记忆对战</div>${soloLobby()}<h2 class="title">双人联机：创建或加入房间</h2>
     <p class="muted small" style="max-width:60ch">一个人创建房间，把房间码发给朋友；另一个人输入房间码加入。房主是红法师，客人是蓝法师。</p>
     <label class="c muted small">联机方式 <select id="netMode" style="width:auto"><option value="peer">在线（两台电脑，需要网络）</option><option value="local">同一浏览器的两个标签页（测试用）</option></select></label>
     <div class="row"><button type="button" class="primary" id="mkRoom">创建房间</button><span class="muted">或</span>
       <input id="roomCode" maxlength="5" placeholder="房间码" autocomplete="off" spellcheck="false" aria-label="房间码"><button type="button" id="joinRoom">加入房间</button></div>
     <p class="muted small" id="lobbyMsg" role="status">${esc(message)}</p></div>`);
+  mountSoloLobby();
   $('mkRoom').addEventListener('click', createRoom);
   $('joinRoom').addEventListener('click', joinByCode);
   $('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinByCode(); });
@@ -281,6 +290,59 @@ async function joinByCode() {
   } catch (err) { lobby(err.message); }
 }
 
+// ---------- single player ----------
+const SOLO_KEY = 'mmage.solo.v1';
+const MENU_INFO = $('menuInfo').textContent;
+/** { cleared: how many campaign levels are beaten, in order; best: { [level]: { hp, rounds } } } */
+const soloProgress = () => { const p = readJson(SOLO_KEY, null); return { cleared: p?.cleared | 0, best: p?.best || {} }; };
+const freeUnlocked = () => soloProgress().cleared >= CAMPAIGN.length;
+/** Is there a next campaign level to offer on the result screen? */
+const soloNext = (won) => G.solo?.mode === 'campaign' && won && G.solo.level + 1 < CAMPAIGN.length;
+
+function soloLobby() {
+  const prog = soloProgress();
+  const levels = CAMPAIGN.map((lv, i) => {
+    const P = PERSONAS[lv.persona], open = i <= prog.cleared, best = prog.best[i];
+    const tag = i === CAMPAIGN.length - 1 ? 'BOSS' : `第 ${i + 1} 关`;
+    return `<button type="button" class="lvl${i < prog.cleared ? ' done' : ''}" data-level="${i}" ${open ? '' : 'disabled'} title="${esc(P.blurb)}">
+      <small>${tag}${i < prog.cleared ? ' ✓' : ''}</small><b>${esc(P.name)}</b><span>${open ? esc(P.blurb) : '打赢上一关解锁'}</span>
+      ${best ? `<em>最好：剩 ${best.hp} 血 · ${best.rounds} 回合</em>` : ''}</button>`;
+  }).join('');
+  const free = freeUnlocked()
+    ? `<div class="row"><label class="c muted small">对手 <select id="freePersona" style="width:auto">${Object.entries(PERSONAS).map(([id, P]) => `<option value="${id}">${esc(P.name)}</option>`).join('')}</select></label>
+       <label class="c muted small">难度 <select id="freeDiff" style="width:auto">${FREE_DIFFICULTY.map((d, i) => `<option value="${i}" ${i === 1 ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
+       <button type="button" id="freeGo">开始自由对战</button></div>`
+    : `<p class="muted small">通关全部 ${CAMPAIGN.length} 关后开放自由对战（任选对手和难度）。</p>`;
+  return `<h2 class="title">单人战役：对战电脑法师</h2><div class="levels">${levels}</div>${free}<hr class="sep">`;
+}
+function mountSoloLobby() {
+  view.querySelectorAll('.lvl[data-level]').forEach((b) => b.addEventListener('click', () => startCampaign(+b.dataset.level)));
+  $('freeGo')?.addEventListener('click', () => {
+    const persona = $('freePersona').value, d = FREE_DIFFICULTY[+$('freeDiff').value];
+    startSolo({ mode: 'free', level: d.level, persona, skill: CAMPAIGN[d.level], hp: VITALS.startHp });
+  });
+}
+function startCampaign(level) {
+  const lv = CAMPAIGN[level]; if (!lv) return;
+  startSolo({ mode: 'campaign', level, persona: lv.persona, skill: lv, hp: lv.hp });
+}
+function startSolo(solo) {
+  stopSession();
+  G.role = 'host'; G.you = 0; G.solo = solo;
+  $('menuInfo').textContent = `单人${solo.mode === 'campaign' ? '战役' : '自由对战'} · 你是红法师，对手是${PERSONAS[solo.persona].name}（${PERSONAS[solo.persona].blurb}）计时不会因为打开菜单而暂停。`;
+  beginMatch();
+}
+/** Save the result once per match: a campaign win unlocks the next level and may set a new best. */
+function recordSolo(won, c) {
+  if (!G.solo || G.solo.recorded || G.solo.mode !== 'campaign') return;
+  G.solo.recorded = true;
+  if (!won) return;
+  const prog = soloProgress(), i = G.solo.level, hp = c.combat?.players[G.you]?.hp ?? 0, prev = prog.best[i];
+  if (!prev || hp > prev.hp || (hp === prev.hp && c.round < prev.rounds)) prog.best[i] = { hp, rounds: c.round };
+  prog.cleared = Math.max(prog.cleared, i + 1);
+  writeJson(SOLO_KEY, prog);
+}
+
 // ---------- host session ----------
 function attachGuest() {
   const link = G.link;
@@ -300,13 +362,30 @@ function attachGuest() {
 }
 /** Start a fresh match (first game, or a rematch). Both clients are reset first so sequence numbers start over. */
 function beginMatch() {
-  G.link.send({ type: 'RESET', hn: nowMs() }); resetLocal();   // Host → Guest messages use `type`; Guest → Host intents use `t`
-  G.match = createMatch({ emit: (msg, to) => {
-    if (to === 'all' || to === 0) handle(msg);
-    if ((to === 'all' || to === 1) && G.link && !G.link.closed) G.link.send({ ...msg, hn: nowMs() });
-  } });
+  G.link?.send({ type: 'RESET', hn: nowMs() }); resetLocal();   // Host → Guest messages use `type`; Guest → Host intents use `t`
+  // Single player: the computer opponent takes the Guest's seat and gets exactly the Guest's messages.
+  G.bot = null;
+  const match = createMatch({
+    vitals: G.solo ? [{}, { hp: G.solo.hp, maxHp: G.solo.hp }] : undefined,
+    emit: (msg, to) => {
+      if (to === 'all' || to === 0) handle(msg);
+      if (to !== 'all' && to !== 1) return;
+      if (G.bot) G.bot.receive(msg);
+      else if (G.link && !G.link.closed) G.link.send({ ...msg, hn: nowMs() });
+    } });
+  if (G.solo) {
+    G.solo.recorded = false;
+    G.bot = createBot({ who: 1, persona: G.solo.persona, skill: G.solo.skill, actions: {
+      claim: (m, now) => match.claim({ who: 1, ...m }, now),
+      ready: (roundId, now) => match.ready(1, roundId, now),
+      constellationDone: (m, now) => match.constellationDone({ who: 1, ...m }, now),
+    } });
+  }
+  G.match = match;
   G.match.join(0, nowMs()); G.match.join(1, nowMs());
-  G.stopTick?.(); G.stopTick = steadyInterval(100, () => G.match && G.match.tick(nowMs()));   // keeps time even if this tab is in the background
+  // One steady clock drives the Host and the bot (keeps time even if this tab is in the background). The bot acts
+  // here, after the Host's own work, never inside emit.
+  G.stopTick?.(); G.stopTick = steadyInterval(100, () => { if (G.match !== match) return; const t = nowMs(); match.tick(t); G.bot?.tick(t); });
 }
 function resetLocal() {
   G.client = newClient(); G.fxBusy = 0; G.shown = null; G.readyFor = 0; G.pending.clear(); G.panelKey = '';
@@ -318,7 +397,8 @@ function stopSession() {
   G.stopTick?.(); G.stopTick = null;
   try { G.link?.close(); } catch { /* already closed */ }
   try { G.room?.close(); } catch { /* already closed */ }
-  Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0 });
+  Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0, solo: null, bot: null });
+  $('menuInfo').textContent = MENU_INFO;
 }
 function leave() { stopSession(); location.reload(); }
 window.addEventListener('beforeunload', () => { try { G.link?.close(); } catch { /* leaving anyway */ } });

@@ -3,8 +3,9 @@
 import { COMBAT, VITALS } from './config.js';
 import { parseCard } from './answers.js';
 
-export const newPlayer = () => ({ hp: VITALS.startHp, shield: 0, spade: null, club: null });
-export const newCombat = () => ({ players: [newPlayer(), newPlayer()], winner: null });
+/** A player's starting state. hp/maxHp default to VITALS; single player can give the computer opponent more (a boss). */
+export const newPlayer = ({ hp = VITALS.startHp, maxHp = VITALS.maxHp } = {}) => ({ hp, maxHp, shield: 0, spade: null, club: null });
+export const newCombat = (vitals = [{}, {}]) => ({ players: [newPlayer(vitals[0]), newPlayer(vitals[1])], winner: null });
 const clone = (s) => ({ ...s, players: s.players.map((p) => ({ ...p, club: p.club && { ...p.club } })) });
 
 /** Shield absorbs first, the rest hits HP. Returns what happened. */
@@ -41,7 +42,7 @@ export function applyClaim(stateIn, who, rune) {
       events.push({ t: 'spade', who, runeId: rune.id, mult: me.spade });
     } else if (suit === 'H') {
       const amount = COMBAT.heal(rank), before = me.hp;
-      me.hp = Math.min(VITALS.maxHp, me.hp + amount);
+      me.hp = Math.min(me.maxHp ?? VITALS.maxHp, me.hp + amount);
       events.push({ t: 'heal', who, runeId: rune.id, amount: me.hp - before, hp: [state.players[0].hp, state.players[1].hp] });
     } else {                                                  // Club: blocks the opponent; the bigger puzzle wins, no stacking
       const stars = COMBAT.clubStars(rank);

@@ -11,9 +11,10 @@ export const PHASE = { WAITING: 'WAITING', READY: 'READY', COUNTDOWN: 'COUNTDOWN
 const REVEAL = new Set([PHASE.MEMORIZING, PHASE.ROUND_END, PHASE.MATCH_END]);
 const OWNER = ['player1', 'player2'];
 
-/** emit(message, to) is called with to = 'all' | 0 | 1. The caller delivers it (locally for the Host, over P2P for the Guest). */
-export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>> 0 }) {
-  const M = { phase: PHASE.WAITING, roundId: 0, round: 0, seq: 0, board: null, combat: newCombat(),
+/** emit(message, to) is called with to = 'all' | 0 | 1. The caller delivers it (locally for the Host, over P2P for the Guest,
+ *  or to the computer opponent in single player). vitals: optional [{hp, maxHp}, {hp, maxHp}] starting health per player. */
+export function createMatch({ emit, seedFn = () => (Math.random() * 2 ** 32) >>> 0, vitals }) {
+  const M = { phase: PHASE.WAITING, roundId: 0, round: 0, seq: 0, board: null, combat: newCombat(vitals),
     ready: [false, false], connected: [false, false], deadline: 0, handled: new Map(), endReason: null, endBy: null, summary: null,
     locks: new Map() };                                  // `${who}:${coordinate}` → time the cell unlocks for that player
 
