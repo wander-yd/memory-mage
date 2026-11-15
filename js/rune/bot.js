@@ -22,15 +22,17 @@ export function corrupt(type, value, rng) {
   return value.slice(0, i) + pick(letters, value[i].toLowerCase()) + value.slice(i + 1);
 }
 
-/** Which persona's taste the boss plays with right now. */
-export function adaptiveTaste(me, foe, claimed) {
+/** Which persona the boss plays like right now (also used when any bot switches plan "by situation"). */
+export function adaptivePersona(me, foe, claimed) {
   const A = BOT_TUNING.adaptive;
-  if (me.hp <= A.lowHp) return PERSONAS.healer.weights;
-  if (me.spade) return PERSONAS.thunder.weights;
-  if (me.shield >= A.shield) return PERSONAS.ice.weights;
-  if (claimed.foe >= claimed.me + A.behindBy) return PERSONAS.star.weights;
-  return PERSONAS.fire.weights;
+  if (me.hp <= A.lowHp) return 'healer';
+  if (me.spade) return 'thunder';
+  if (me.shield >= A.shield) return 'ice';
+  if (claimed.foe >= claimed.me + A.behindBy) return 'star';
+  return 'fire';
 }
+/** Which persona's taste the boss plays with right now. */
+export const adaptiveTaste = (me, foe, claimed) => PERSONAS[adaptivePersona(me, foe, claimed)].weights;
 
 /** What a rune is worth to `p` (against `q`) right now, before taste. ctx.bestWord: best word damage the bot still remembers. */
 export function worth(kind, value, p, q, ctx) {
@@ -48,15 +50,24 @@ export function worth(kind, value, p, q, ctx) {
 
 /**
  * createBot({ who, persona, skill, seed, actions })
- *   persona: a key of PERSONAS; skill: one CAMPAIGN entry (memory, typeMs, mistake, reactMs, thinkMs)
+ *   persona: a key of PERSONAS; skill: one CAMPAIGN entry (memory, typeMs, mistake, reactMs, thinkMs, starMs, sealCapMs, style)
  *   actions: { claim(msg, now) → {ok, reason}, ready(roundId, now), constellationDone(msg, now) }, wired to the match.
  * Returns { receive(msg), tick(now), state }.
+ *
+ * Each round starts with a plan (state.plan), rolled from skill.style when recall begins:
+ *   focus  — plays its own taste; its signature runes score higher and the first one is grabbed fast;
+ *            after a signature rune it takes `gap` other runes before the next one counts as signature again.
+ *   switch — plays like another mage for the round (at random, or by situation like the boss). No speed-up.
+ *   plain  — no favourite at all.
+ * If you take the signature rune it was going for, a focused bot may switch plan for the rest of the round.
  */
 export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.random() * 2 ** 32) >>> 0, actions }) {
-  const P = PERSONAS[persona], rng = mulberry32(seed), T = BOT_TUNING;
+  const P = PERSONAS[persona], rng = mulberry32(seed), T = BOT_TUNING, SIG = T.signature;
+  const style = skill.style || T.defaultStyle;
   const B = { client: newClient(), memory: new Map(), memRound: 0, readyRound: 0, recallRound: 0,
-    next: 0, target: null, solving: null, claimSeq: 0, claims: 0, misses: 0 };
+    next: 0, target: null, targetSig: false, react: false, solving: null, claimSeq: 0, claims: 0, misses: 0, plan: null };
   const jitter = (ms) => ms * (0.75 + rng() * 0.5);
+  const others = Object.keys(PERSONAS).filter((k) => k !== persona && !PERSONAS[k].adaptive);
 
   /** Look at the face-up board once per round and decide what sticks. */
   function memorize(c) {
@@ -71,24 +82,53 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
     }
   }
 
+  const switchTo = () => (rng() < SIG.smartSwitch ? 'adaptive' : others[Math.floor(rng() * others.length)]);
+  function rollPlan() {
+    const r = rng(), mode = r < style.focus ? 'focus' : r < style.focus + style.switch ? 'switch' : 'plain';
+    const as = mode === 'focus' ? (P.adaptive ? 'adaptive' : persona) : mode === 'switch' ? switchTo() : null;
+    return { mode, as, gap: 0, sigClaims: 0, tilted: false };
+  }
+  /** You took the signature rune it wanted: sometimes it gives up on its plan for the rest of the round. */
+  function tilt() {
+    const pl = B.plan;
+    if (pl.mode !== 'focus' || pl.tilted || rng() >= SIG.tiltOnDeny) return;
+    B.plan = { ...pl, mode: 'switch', as: switchTo(), tilted: true };
+  }
+
+  const count = (c, o) => c.board.runes.filter((r) => r.claimedBy === o).length;
+  /** The taste and signature the current plan plays with (the boss and "by situation" re-read the game every pick). */
+  function lens(c, me, foe) {
+    const pl = B.plan;
+    if (!pl || pl.mode === 'plain') return { weights: null, sig: null };
+    const key = pl.as === 'adaptive' ? adaptivePersona(me, foe, { me: count(c, OWNER[who]), foe: count(c, OWNER[1 - who]) }) : pl.as;
+    return { weights: PERSONAS[key].weights, sig: pl.mode === 'focus' ? PERSONAS[key].signature : null };
+  }
+
   function pickTarget(c) {
     const players = c.combat.players, me = players[who], foe = players[1 - who];
     const open = new Set(c.board.runes.filter((r) => !r.claimedBy).map((r) => r.coordinate));
     const known = [...B.memory].filter(([coord]) => open.has(coord));
     if (!known.length) return null;
-    const count = (o) => c.board.runes.filter((r) => r.claimedBy === o).length;
-    const taste = P.adaptive ? adaptiveTaste(me, foe, { me: count(OWNER[who]), foe: count(OWNER[1 - who]) }) : P.weights;
+    const { weights, sig } = lens(c, me, foe), sigOn = sig && B.plan.gap === 0, resting = sig && B.plan.gap > 0;
     const bestWord = Math.max(0, ...known.filter(([, m]) => m.type === 'word').map(([, m]) => m.value.length * COMBAT.wordDamagePerLetter));
-    let best = null;
-    for (const [coord, m] of known) {
-      const kind = kindOf(m.type, m.value);
-      let s = (worth(kind, m.value, me, foe, { bestWord }) + T.denyShare * worth(kind, m.value, foe, me, { bestWord })) * (taste[kind] ?? 1);
+    const scored = known.map(([coord, m]) => {
+      const kind = kindOf(m.type, m.value), big = m.type === 'poker' && RANK_VALUE[rankOf(m.value)] >= SIG.bigRank;
+      const isSig = !!sigOn && kind === sig;
+      let mine = worth(kind, m.value, me, foe, { bestWord });
+      if (isSig && kind === 'heart') mine = Math.max(mine, COMBAT.heal(rankOf(m.value)));   // a focused healer stocks up even at full health
+      let s = (mine + T.denyShare * worth(kind, m.value, foe, me, { bestWord })) * (weights ? weights[kind] ?? 1 : 1);
       if (kind === 'heart' && me.hp <= T.lowHp) s *= T.lowHpHeart;
       if (m.type === 'poker' && RANK_VALUE[rankOf(m.value)] >= T.highRank) s *= T.highRankBonus;
+      if (isSig) s *= SIG.bonus * (big ? SIG.bigBonus : 1);
+      else if (resting && kind === sig) s *= SIG.gapPenalty;      // just took one: something else first
       s *= 1 + T.noise * (rng() * 2 - 1);
-      if (!best || s > best.s) best = { coord, s, m };
-    }
-    return best;
+      return { coord, s, m, sig: isSig };
+    }).sort((a, b) => b.s - a.s);
+    // Not always the very best: pick among the top few, better ones more often.
+    const top = scored.slice(0, Math.max(1, style.topN || 1)), w = top.map((t) => Math.max(t.s, 1e-6) ** T.pickSharpness);
+    let r = rng() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < top.length; i++) { r -= w[i]; if (r <= 0) return top[i]; }
+    return top[top.length - 1];
   }
 
   return {
@@ -99,14 +139,16 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
       if (c.phase === 'READY' && B.readyRound !== c.roundId) { B.readyRound = c.roundId; actions.ready(c.roundId, now); return; }
       if (c.phase === 'MEMORIZING' && B.memRound !== c.roundId && c.board) memorize(c);
       if (c.phase !== 'RECALLING' || !c.board || !c.combat) { B.target = null; B.solving = null; return; }
-      if (B.recallRound !== c.roundId) { B.recallRound = c.roundId; B.next = now + jitter(skill.reactMs); B.target = null; }
+      if (B.recallRound !== c.roundId) {                  // recall starts: roll the round's plan; the first pick pays the reaction time
+        B.recallRound = c.roundId; B.plan = rollPlan(); B.next = now; B.target = null; B.react = true;
+      }
 
       if (c.challenge) {                                   // sealed by a Club: solve the constellation, nothing else
         if (!B.solving || B.solving.id !== c.challenge.id) {
           const [lo, hi] = skill.starMs || T.constellation.perStarMs;
           const solveMs = T.constellation.baseMs + c.challenge.stars * (lo + rng() * (hi - lo));
           B.solving = { id: c.challenge.id, at: now + Math.min(skill.sealCapMs ?? T.constellation.capMs, solveMs) };
-          B.target = null;
+          B.target = null; B.react = false;
         }
         if (now >= B.solving.at) {
           const r = actions.constellationDone({ roundId: c.roundId, challengeId: c.challenge.id }, now);
@@ -120,13 +162,25 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
 
       if (!B.target) {                                     // choose the next rune, then spend time "typing" it
         const t = pickTarget(c); if (!t) return;
-        B.target = t.coord; B.next = now + t.m.value.length * jitter(skill.typeMs); return;
+        const first = t.sig && B.plan.sigClaims === 0;     // the round's first signature rune: pounce
+        const react = B.react ? jitter(skill.reactMs) * (first ? SIG.reactMult : 1) : 0;
+        const typeMult = t.sig ? (first ? SIG.typeMult : SIG.laterTypeMult) : 1;
+        B.react = false; B.target = t.coord; B.targetSig = t.sig;
+        B.next = now + react + t.m.value.length * jitter(skill.typeMs) * typeMult; return;
       }
-      const coord = B.target, m = B.memory.get(coord); B.target = null;
+      const coord = B.target, m = B.memory.get(coord), wasSig = B.targetSig; B.target = null; B.targetSig = false;
       const rune = c.board.runes.find((r) => r.coordinate === coord);
-      if (!m || !rune || rune.claimedBy) { B.memory.delete(coord); B.next = now + jitter(skill.thinkMs) / 2; return; }
+      if (!m || !rune || rune.claimedBy) {
+        if (wasSig && rune?.claimedBy === OWNER[1 - who]) tilt();
+        B.memory.delete(coord); B.next = now + jitter(skill.thinkMs) / 2; return;
+      }
       const res = actions.claim({ roundId: c.roundId, claimId: `bot-${c.roundId}-${++B.claimSeq}`, coordinate: coord, answer: m.value }, now) || {};
-      if (res.ok) B.claims++;
+      if (res.ok) {
+        B.claims++;
+        if (wasSig) { B.plan.sigClaims++; B.plan.gap = SIG.gap + (rng() < SIG.longGapChance ? 1 : 0); }
+        else if (B.plan.gap > 0) B.plan.gap--;
+      }
+      if (res.reason === 'taken' && wasSig) tilt();
       if (res.reason === 'wrong') B.misses++;
       if (res.ok || ['wrong', 'taken', 'empty', 'partial'].includes(res.reason)) B.memory.delete(coord);   // a miss means it misremembered: give up on it
       B.next = now + jitter(skill.thinkMs) + (res.reason === 'wrong' ? T.wrongPauseMs : 0);

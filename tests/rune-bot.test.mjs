@@ -4,13 +4,13 @@ import { createMatch, PHASE } from '../js/rune/match.js';
 import { newClient, reduce } from '../js/rune/client.js';
 import { createBot, corrupt, kindOf } from '../js/rune/bot.js';
 import { newCombat, applyClaim } from '../js/rune/combat.js';
-import { CAMPAIGN, PERSONAS, TIMING, CLUB_MIN_MS_PER_STAR, BOT_TUNING } from '../js/rune/config.js';
+import { CAMPAIGN, PERSONAS, TIMING, CLUB_MIN_MS_PER_STAR, BOT_TUNING, ENDLESS } from '../js/rune/config.js';
 import { mulberry32 } from '../js/rune/rng.js';
 
 /** A match with a passive human (player 0) and a bot (player 1), driven by a fake clock in 100 ms ticks. */
-function solo({ level = 0, persona, seed = 7, boardSeed = 100, vitals } = {}) {
+function solo({ level = 0, persona, seed = 7, boardSeed = 100, vitals, skill: skillIn } = {}) {
   let t = 1000, n = boardSeed, human = newClient();
-  const log = [], skill = CAMPAIGN[level];
+  const log = [], skill = skillIn || CAMPAIGN[level];
   let bot = null;
   const m = createMatch({ seedFn: () => n++, vitals, emit: (msg, to) => {
     if (to === 'all' || to === 0) human = reduce(human, msg).client;
@@ -156,4 +156,107 @@ test('a Club seal never keeps the bot out longer than its level\'s cap, even an 
       assert.ok(took >= 14 * CLUB_MIN_MS_PER_STAR, 'still slower than the rules allow');
     }
   }
+});
+
+// ---------- round plans and signature play ----------
+const SIG = BOT_TUNING.signature;
+/** A star mage that remembers everything, with a chosen style, on a board that holds the given cards. */
+function starGame({ seed, style, cards = ['KC', '9C', '5C'], level = 3 }) {
+  const s = solo({ persona: 'star', seed, boardSeed: 400 + seed, skill: { ...CAMPAIGN[level], memory: 1, mistake: 0, style } }); s.join();
+  const spots = s.m.state.board.runes.filter((r) => r.type !== 'poker' || !r.value.endsWith('C')).slice(0, cards.length);
+  s.m.state.board.runes.filter((r) => r.type === 'poker' && r.value.endsWith('C') && !spots.includes(r)).forEach((r) => { r.value = r.value.slice(0, -1) + 'H'; });
+  spots.forEach((r, i) => { r.type = 'poker'; r.value = cards[i]; });
+  return s;
+}
+const isClub = (c) => /C$/.test(c.answer);
+
+test('each round has a plan, rolled from the level style: easy levels focus more, hard ones switch more', () => {
+  const plans = (level) => {
+    const n = { focus: 0, switch: 0, plain: 0 };
+    for (let i = 0; i < 300; i++) {
+      const s = solo({ level, seed: i, boardSeed: 2000 + i }); s.join();
+      s.until(() => s.m.state.phase === PHASE.RECALLING); s.step();
+      n[s.bot.state.plan.mode]++;
+    }
+    return Object.fromEntries(Object.entries(n).map(([k, v]) => [k, v / 300]));
+  };
+  const easy = plans(0), hard = plans(5);
+  for (const [p, lv] of [[easy, 0], [hard, 5]]) {
+    const st = CAMPAIGN[lv].style;
+    assert.ok(Math.abs(p.focus - st.focus) < 0.08 && Math.abs(p.switch - st.switch) < 0.08, `level ${lv + 1}: ${JSON.stringify(p)}`);
+  }
+  assert.ok(easy.focus > hard.focus && easy.switch < hard.switch);
+  for (let i = 1; i < CAMPAIGN.length; i++) assert.ok(CAMPAIGN[i].style.focus <= CAMPAIGN[i - 1].style.focus, 'focus never rises with level');
+});
+
+test('a focused round grabs the first signature rune fast, and takes more of them than a plain round', () => {
+  const run = (style) => {
+    let firstAt = 0, clubs = 0, all = 0;
+    for (let i = 0; i < 30; i++) {
+      const s = starGame({ seed: i, style }); s.until(() => s.m.state.phase === PHASE.RECALLING); const t0 = s.now();
+      s.until(() => s.m.state.phase !== PHASE.RECALLING);
+      const ok = s.calls.filter((c) => c.ok), firstClub = ok.find(isClub);
+      firstAt += firstClub ? firstClub.now - t0 : 15000; clubs += ok.filter(isClub).length; all += ok.length;
+    }
+    return { firstAt: firstAt / 30, share: clubs / all };
+  };
+  const focus = run({ focus: 1, switch: 0, topN: 3 }), plain = run({ focus: 0, switch: 0, topN: 3 });
+  assert.ok(focus.firstAt < plain.firstAt * 0.7, `first club ${focus.firstAt} ms focused vs ${plain.firstAt} ms plain`);
+  assert.ok(focus.share > plain.share, `club share ${focus.share} focused vs ${plain.share} plain`);
+});
+
+test('signature runes are spaced out: after one, it takes something else first', () => {
+  let pairs = 0, back = 0;
+  for (let i = 0; i < 30; i++) {
+    const s = starGame({ seed: i, style: { focus: 1, switch: 0, topN: 3 }, cards: ['KC', 'QC', '9C', '7C'] });
+    s.until(() => s.m.state.phase === PHASE.ROUND_END || s.m.state.phase === PHASE.MATCH_END);
+    const ok = s.calls.filter((c) => c.ok);
+    for (let k = 1; k < ok.length; k++) if (isClub(ok[k - 1])) { pairs++; if (isClub(ok[k])) back++; }
+  }
+  assert.ok(pairs > 20 && back / pairs < 0.2, `club followed by club ${back}/${pairs}`);
+});
+
+test('not always the biggest card first', () => {
+  let king = 0, clubFirst = 0;
+  for (let i = 0; i < 60; i++) {
+    const s = starGame({ seed: i, style: { focus: 1, switch: 0, topN: 3 }, cards: ['KC', '9C'] });
+    s.until(() => s.calls.some((c) => c.ok), 60_000);
+    const first = s.calls.find((c) => c.ok);
+    if (isClub(first)) { clubFirst++; if (first.answer === 'KC') king++; }
+  }
+  assert.ok(clubFirst > 30, `a club first in ${clubFirst}/60`);
+  assert.ok(king / clubFirst > 0.4 && king / clubFirst < 0.97, `KC was the first club ${king}/${clubFirst}`);
+});
+
+test('take the signature rune it was going for, and a focused bot may change plan for the round', () => {
+  const keep = SIG.tiltOnDeny; SIG.tiltOnDeny = 1;
+  try {
+    let tilted = 0;
+    for (let i = 0; i < 10; i++) {
+      // Thunder going for a Spade (a Club would seal the bot instead, which is a different story).
+      const s = solo({ persona: 'thunder', seed: i, boardSeed: 400 + i, skill: { ...CAMPAIGN[3], memory: 1, mistake: 0, style: { focus: 1, switch: 0, topN: 1 } } });
+      s.join();
+      const ks = s.m.state.board.runes.find((r) => r.type === 'word'); ks.type = 'poker'; ks.value = 'KS';
+      s.until(() => s.m.state.phase === PHASE.RECALLING); s.step();
+      assert.equal(s.bot.state.target, ks.coordinate, 'it is going for the Spade');
+      s.m.claim({ who: 0, roundId: s.m.state.roundId, claimId: 'h', coordinate: ks.coordinate, answer: 'KS' }, s.now());
+      s.step(3000);
+      if (s.bot.state.plan.mode === 'switch' && s.bot.state.plan.tilted) tilted++;
+    }
+    assert.ok(tilted >= 8, `changed plan ${tilted}/10`);
+  } finally { SIG.tiltOnDeny = keep; }
+});
+
+test('endless: later waves focus less and switch more, within the limits', () => {
+  return import('../js/rune/endless.js').then(({ waveSkill }) => {
+    const g = ENDLESS.growth;
+    for (let w = 1; w <= CAMPAIGN.length; w++) assert.deepEqual(waveSkill(w).style, CAMPAIGN[w - 1].style);
+    let prev = waveSkill(CAMPAIGN.length).style;
+    for (let w = CAMPAIGN.length + 1; w <= 60; w++) {
+      const st = waveSkill(w).style;
+      assert.ok(st.focus <= prev.focus && st.focus >= g.focusMin && st.switch >= prev.switch && st.switch <= g.switchMax, `wave ${w}`);
+      assert.ok(st.focus + st.switch <= 1);
+      prev = st;
+    }
+  });
 });

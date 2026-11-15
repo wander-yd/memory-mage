@@ -53,17 +53,19 @@ export const WORDS = [
 
 // ---------------------------------------------------------------- single player
 /** Computer opponents. Each one has a fixed taste for six kinds of rune; a higher weight means it goes for that kind first
- *  and remembers it more often (see BOT_TUNING.memoryFromWeight). `adaptive` personas switch taste by situation instead. */
+ *  and remembers it more often (see BOT_TUNING.memoryFromWeight). `adaptive` personas switch taste by situation instead.
+ *  signature = its favourite kind: in a focused round it grabs these faster and values them more (see BOT_TUNING.signature).
+ *  The adaptive boss has none of its own: it uses the signature of whoever it is playing like. */
 export const PERSONAS = {
-  fire:    { name: '火法师', blurb: '偏爱单词，擅长速攻，专抢长单词。',
+  fire:    { name: '火法师', signature: 'word', blurb: '偏爱单词，擅长速攻，专抢长单词。',
              weights: { word: 1.8, number: 0.5, diamond: 0.6, spade: 0.8, heart: 0.5, club: 0.6 } },
-  ice:     { name: '冰法师', blurb: '先用数字攒盾，再用方块把盾一次打出来。',
+  ice:     { name: '冰法师', signature: 'number', blurb: '先用数字攒盾，再用方块把盾一次打出来。',
              weights: { word: 0.6, number: 3.0, diamond: 1.8, spade: 0.5, heart: 0.6, club: 0.5 } },
-  healer:  { name: '圣疗师', blurb: '一直回血，和你打持久战。',
+  healer:  { name: '圣疗师', signature: 'heart', blurb: '一直回血，和你打持久战。',
              weights: { word: 0.7, number: 1.2, diamond: 0.6, spade: 0.5, heart: 2.4, club: 0.6 } },
-  thunder: { name: '雷法师', blurb: '先拿黑桃倍率，再用长单词打出一记重击。',
+  thunder: { name: '雷法师', signature: 'spade', blurb: '先拿黑桃倍率，再用长单词打出一记重击。',
              weights: { word: 1.3, number: 0.5, diamond: 0.6, spade: 2.4, heart: 0.5, club: 0.6 } },
-  star:    { name: '星术师', blurb: '不停用梅花封印你，打乱你的节奏。',
+  star:    { name: '星术师', signature: 'club', blurb: '不停用梅花封印你，打乱你的节奏。',
              weights: { word: 0.8, number: 0.6, diamond: 0.6, spade: 0.6, heart: 0.6, club: 2.6 } },
   archmage:{ name: '大法师', blurb: '最终 Boss：五种打法都会，按局势随时切换。', adaptive: true,
              weights: { word: 1, number: 1, diamond: 1, spade: 1, heart: 1, club: 1 } },
@@ -73,11 +75,15 @@ export const PERSONAS = {
  *  character, mistake = chance a remembered rune is remembered wrong, reactMs = delay before the first claim of a round,
  *  thinkMs = pause between claims, starMs = time per star when solving a Club seal (random in range),
  *  sealCapMs = the longest a Club seal can keep the bot out, however many stars (so one big Club never skips its whole round).
+ *  style = how each round is played (rolled when recall starts): focus = plays its signature (faster on it), switch = plays like
+ *  another mage this round, the rest = no favourite. topN = picks at random among its best few runes, better ones more often.
+ *  Easy levels are focused (easy to read); harder ones switch more (harder to predict).
  *  hp = the opponent's starting and maximum health. All are starting points for playtesting.
  *  Every level uses the normal board and timing. lesson = the card shown before the level: a title and lines of plain text
  *  (level 1 explains every rune; the others are a guide to that opponent). */
 export const CAMPAIGN = [
   { persona: 'fire',     memory: 0.35, typeMs: 450, mistake: 0.15, reactMs: 1600, thinkMs: 900, hp: 100, starMs: [350, 550], sealCapMs: 6000,
+    style: { focus: 0.80, switch: 0.10, topN: 2 },
     lesson: { title: '怎么玩', lines: [
       '先记：板上有 25 个符文，显示 15 秒，尽量记住每个格子是什么。',
       '再抢：符文变成「?」后，把鼠标移到格子上直接打字，打对就自动认领，不用按 Enter。电脑也在抢，谁先打对归谁。打满长度还不对，这一格锁 1.5 秒。',
@@ -88,30 +94,35 @@ export const CAMPAIGN = [
       '把对手的生命打到 0 就赢了。这关的火法师只爱抢单词，先从它练起。',
     ] } },
   { persona: 'ice',      memory: 0.42, typeMs: 380, mistake: 0.12, reactMs: 1350, thinkMs: 750, hp: 100, starMs: [320, 500], sealCapMs: 5600,
+    style: { focus: 0.75, switch: 0.13, topN: 2 },
     lesson: { title: '对手攻略：冰法师', lines: [
       '冰法师先用数字攒护盾，再用 ♦ 方块把盾一次打出来（方块伤害 = 护盾 × 倍率）。',
       '它的盾越厚，方块越危险：抢走大点数的方块（10D、JD、QD、KD、AD），或者先把它的盾打掉。',
       '你也可以学它：先抢数字，再打方块。',
     ] } },
   { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100, starMs: [290, 450], sealCapMs: 5200,
+    style: { focus: 0.65, switch: 0.20, topN: 3 },
     lesson: { title: '对手攻略：圣疗师', lines: [
       '圣疗师一直抢 ♥ 红心回血（2 回 2 点，A 回 14 点），想跟你打持久战。',
       '红心输入 H，例如 5H、KH。抢走它的红心，它就拖不下去。',
       '一回合内多抢长单词，伤害要比它回得快。',
     ] } },
   { persona: 'thunder',  memory: 0.57, typeMs: 270, mistake: 0.08, reactMs: 1000, thinkMs: 520, hp: 100, starMs: [260, 400], sealCapMs: 4800,
+    style: { focus: 0.58, switch: 0.25, topN: 3 },
     lesson: { title: '对手攻略：雷法师', lines: [
       '雷法师先拿 ♠ 黑桃（输入 S，例如 8S、AS），让下一个单词伤害乘 1.2 到 2.4 倍，再用长单词打出重击。',
       '看到它拿了黑桃，就先把板上的长单词抢走。',
       '你也能这样打：先拿黑桃，再打你记得的最长的单词。',
     ] } },
   { persona: 'star',     memory: 0.63, typeMs: 230, mistake: 0.06, reactMs: 850,  thinkMs: 430, hp: 100, starMs: [230, 360], sealCapMs: 4400,
+    style: { focus: 0.50, switch: 0.30, topN: 3 },
     lesson: { title: '对手攻略：星术师', lines: [
       '星术师专抢 ♣ 梅花（输入 C，例如 6C、QC），不停封印你。点数是几，你就要连几颗星（A 是 14 颗）。',
       '被封印时按编号 1、2、3… 依次点星星，也可以按住鼠标拖过去。连得越快，越早回来抢。',
       '大点数的梅花先抢走，它就封不住你太久。',
     ] } },
   { persona: 'archmage', memory: 0.72, typeMs: 200, mistake: 0.04, reactMs: 700,  thinkMs: 350, hp: 120, starMs: [200, 320], sealCapMs: 4000,
+    style: { focus: 0.45, switch: 0.35, topN: 3 },
     lesson: { title: '最终关：大法师', lines: [
       '大法师有 120 点生命，五种打法都会。',
       '它没有固定偏好：血少时抢红心，盾厚时打方块，有黑桃时抢长单词，落后时封印你。',
@@ -134,6 +145,19 @@ export const BOT_TUNING = {
   constellation: { baseMs: 600, perStarMs: [350, 550], capMs: 6000 },   // time to solve a Club puzzle: min(cap, base + stars × random in range); a level's starMs / sealCapMs win
   /** Adaptive (boss) taste, checked in order: the first rule that fits picks the persona to play like. */
   adaptive: { lowHp: 45, shield: 12, behindBy: 3 },
+  /** Signature play in a focused round. The first signature rune of the round is grabbed with a faster reaction and typing;
+   *  later ones only type a little faster. After one, the bot takes `gap` other runes before its signature counts again. */
+  signature: {
+    bonus: 2.5, bigRank: 11, bigBonus: 1.5,   // signature score × bonus; J and up × bigBonus more (a preference, not a rule)
+    reactMult: 0.45, typeMult: 0.6,           // the first signature rune of the round
+    laterTypeMult: 0.8,                       // later signature runes
+    gap: 1, longGapChance: 0.25,              // other runes in between (sometimes one more)
+    gapPenalty: 0.3,                          // during the gap its signature scores × this, so it really takes something else
+    tiltOnDeny: 0.4,                          // you took the signature rune it was going for: chance it changes plan for the round
+    smartSwitch: 0.5,                         // when it switches: share of the time it picks by situation (like the boss), else at random
+  },
+  pickSharpness: 2,                           // among the top N, chance ∝ score^this (higher = more often the best one)
+  defaultStyle: { focus: 0.65, switch: 0.2, topN: 3 },
 };
 
 // ---------------------------------------------------------------- endless mode
@@ -144,7 +168,8 @@ export const ENDLESS = {
   foeHp: { start: 60, perWave: 10, max: 150 },
   bossEvery: 5, bossHpBonus: 30,                     // every 5th wave is the Archmage, with extra health
   growth: { memory: 0.03, memoryMax: 0.9, speed: 0.95, mistake: 0.005, mistakeMin: 0.02,
-    typeMsMin: 140, thinkMsMin: 250, reactMsMin: 500, starMsMin: [150, 250], sealCapMsMin: 3000 },
+    typeMsMin: 140, thinkMsMin: 250, reactMsMin: 500, starMsMin: [150, 250], sealCapMsMin: 3000,
+    focus: 0.02, focusMin: 0.35, switchMax: 0.45 },   // after wave 6: focus drops by this per wave, half of it going to switch
   score: {
     claim: 10,                                       // each rune you claim
     comboStep: 2, comboMax: 20,                      // + comboStep × claims in a row without a miss (capped); a miss resets it
