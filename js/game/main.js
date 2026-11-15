@@ -87,7 +87,7 @@ const G = { role: null, you: 0, client: newClient(), match: null, link: null, ro
   solo: null,                  // single player: { mode: 'campaign' | 'free', level, persona, skill, recorded }
   bot: null };
 let stage = null;
-const hud = mountHud($('hud'), { deck: false });
+const hud = mountHud($('hud'));
 const nowMs = () => Date.now();
 /** A deadline as local wall-clock time (the Guest converts from the Host's clock). */
 const localTime = (t) => (G.clock ? G.clock.toLocal(t) : t);
@@ -176,9 +176,11 @@ function handle(msg) {
   }
 }
 
+const boardInPlay = () => ['MEMORIZING', 'RECALLING'].includes(G.client.phase);
 function render() {
   const c = G.client;
   ui.render(c); ui.show(!['WAITING', 'READY', 'COUNTDOWN'].includes(c.phase) && !!c.board);   // nothing to peek at before memorizing
+  stage?.setCalm(boardInPlay());   // no parallax or sway while the player is reading or typing on the board
   $('surrender').disabled = !G.role || ['WAITING', 'MATCH_END'].includes(c.phase);
   if (c.phase !== 'COUNTDOWN') ui.setCountdown(null);                 // don't wait for the next clock tick
   ui.showConstellation(c.challenge && c.phase === 'RECALLING' ? c.challenge : null);
@@ -316,7 +318,7 @@ function soloLobby() {
        <label class="c muted small">难度 <select id="freeDiff" style="width:auto">${FREE_DIFFICULTY.map((d, i) => `<option value="${i}" ${i === 1 ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
        <button type="button" id="freeGo">开始自由对战</button></div>`
     : `<p class="muted small">通关全部 ${CAMPAIGN.length} 关后开放自由对战（任选对手和难度）。</p>`;
-  return `<h2 class="title">单人战役：对战电脑法师</h2><p class="muted small">第一次玩？从第 1 关开始，每关开打前会教一种新符文。<button type="button" id="howTo">完整规则</button></p>
+  return `<h2 class="title">单人战役：对战电脑法师</h2><p class="muted small">第一次玩？从第 1 关开始，开打前会先讲怎么玩。<button type="button" id="howTo">完整规则</button></p>
     <div class="levels">${levels}</div>${free}<hr class="sep">`;
 }
 function mountSoloLobby() {
@@ -337,8 +339,7 @@ function startCampaign(level) {
     <h2 class="title">${esc(lv.lesson?.title || P.name)}</h2><ul>${lines}</ul>
     <p class="muted small">${esc(P.name)}：${esc(P.blurb)}${lv.hp !== VITALS.startHp ? `生命 ${lv.hp}。` : ''}</p>
     <div class="row"><button type="button" class="primary" id="lessonGo">开始</button><button type="button" id="lessonBack">返回大厅</button></div></div>`);
-  $('lessonGo').addEventListener('click', () => startSolo({ mode: 'campaign', level, persona: lv.persona, skill: lv, hp: lv.hp,
-    board: { suits: lv.suits }, memorizeSeconds: params.has('fast') && isLocalhost ? undefined : lv.memorizeSeconds }));
+  $('lessonGo').addEventListener('click', () => startSolo({ mode: 'campaign', level, persona: lv.persona, skill: lv, hp: lv.hp }));
   $('lessonBack').addEventListener('click', () => lobby());
   $('lessonGo').focus({ preventScroll: true });
 }
@@ -390,7 +391,6 @@ function beginMatch() {
   G.bot = null;
   const match = createMatch({
     vitals: G.solo ? [{}, { hp: G.solo.hp, maxHp: G.solo.hp }] : undefined,
-    board: G.solo?.board, memorizeSeconds: G.solo?.memorizeSeconds,
     emit: (msg, to) => {
       if (to === 'all' || to === 0) handle(msg);
       if (to !== 'all' && to !== 1) return;
@@ -455,7 +455,7 @@ function fakeStage() {
 }
 if (isLocalhost && params.has('fakestage')) stage = fakeStage();
 else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
-  .then((s) => { stage = s; stage.setAnim($('animBtn').getAttribute('aria-pressed') === 'true'); syncHud(); })
+  .then((s) => { stage = s; stage.setAnim($('animBtn').getAttribute('aria-pressed') === 'true'); stage.setCalm(boardInPlay()); syncHud(); })
   .catch((e) => { $('stage').insertAdjacentHTML('beforeend', `<p class="fail" style="position:absolute;inset:auto 0 0 0;background:#000a">场景没有加载出来（${esc(e.message)}），游戏仍然可以玩。</p>`); });
 
 // Test hook, only on localhost: lets automated checks read state and the answers the Host already holds.

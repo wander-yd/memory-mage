@@ -2,6 +2,8 @@ import { motion, saveMotion, motionOffset, stepMotion } from '../shared/motion.j
 // Scene preview: loads the scene + actor data, builds the draw list each frame.
 import { createRenderer } from './renderer.js';
 import { mountHud } from './hud.js';
+import { mountRuneUi } from '../rune/ui.js';
+import { generateBoard } from '../rune/board.js';
 import { loadCustomClip, clearCustomClip } from '../shared/store.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
 import { loadSceneData, mountScenePicker, currentSceneId } from '../shared/scenes.js';
@@ -214,6 +216,7 @@ async function boot() {
 
   requestDraw = draw;
   wireHud(mountHud($('hud')));
+  wireRunes();
   draw(); requestAnimationFrame(tick);
 }
 
@@ -224,16 +227,33 @@ function wireHud(hud) {
   const int = (id, lo, hi) => Math.max(lo, Math.min(hi, parseInt($(id).value, 10) || lo));
   const sync = () => {
     ['A', 'B'].forEach((p, i) => { hud.setHp(i, int('hp' + p, 0, 100)); hud.setName(i, $('name' + p).value); });
-    hud.setRound('ROUND ' + int('roundN', 1, 99)); hud.setBudget(int('budgetN', 1, 999));
+    hud.setRound('ROUND ' + int('roundN', 1, 99));
   };
-  ['nameA', 'hpA', 'nameB', 'hpB', 'roundN', 'budgetN'].forEach((id) => $(id).addEventListener('input', sync));
-  hud.cards.forEach((c) => c.addEventListener('click', () => {
-    const was = c.getAttribute('aria-pressed') === 'true';
-    hud.cards.forEach((o) => o.setAttribute('aria-pressed', 'false'));
-    c.setAttribute('aria-pressed', String(!was));
-    $('picked').textContent = was ? '技能卡可以直接在画面里点选。还没有选技能。' : '已选技能：' + c.dataset.spell + '。再点一次取消。';
-  }));
+  ['nameA', 'hpA', 'nameB', 'hpB', 'roundN'].forEach((id) => $(id).addEventListener('input', sync));
   sync();
+}
+
+// A look-only rune board, drawn by the same UI as the battle page, so the preview shows what a match looks like.
+function wireRunes() {
+  const ui = mountRuneUi($('runeLayer'), { canAct: () => false, onType() {}, onConstellationDone() {} });
+  let seed = 1;
+  const show = () => {
+    const view = $('boardView').value, board = generateBoard(seed, 3);
+    if (view === 'off') { ui.show(false); ui.setClock('', null); ui.setBadges({ players: [{}, {}] }); return; }
+    const recall = view === 'recall';
+    // Recall: about a third of the runes already claimed (both sides), the rest face-down.
+    const runes = board.runes.map((r, i) => {
+      const claimedBy = recall && i % 3 === 0 ? (i % 2 ? 'player1' : 'player2') : null;
+      return recall && !claimedBy ? { ...r, value: undefined, claimedBy } : { ...r, claimedBy };
+    });
+    ui.render({ phase: recall ? 'RECALLING' : 'MEMORIZING', board: { runes }, challenge: null });
+    ui.show(true);
+    ui.setClock(recall ? '回忆' : '记忆', recall ? 9 : 12, false);
+    ui.setBadges(recall ? { players: [{ shield: 6, spade: 1.6 }, { shield: 3 }] } : { players: [{}, {}] });
+  };
+  $('boardView').addEventListener('change', show);
+  $('newBoard').addEventListener('click', () => { seed++; show(); });
+  show();
 }
 
 
