@@ -82,6 +82,24 @@ test('sealed by a Club: the bot stops claiming, then solves it in a believable t
   assert.equal(during.length, 0, 'no claims while sealed');
 });
 
+test('each level solves Club seals at its own pace: higher levels faster, never faster than the rules allow', () => {
+  const solveTime = (level, seed) => {
+    const s = solo({ level, seed, boardSeed: 1 }); s.join();
+    s.until(() => s.m.state.phase === PHASE.RECALLING);
+    const club = s.m.state.board.runes.find((r) => !r.claimedBy); club.type = 'poker'; club.value = '9C';   // 9 stars: even level 1 finishes inside a 15 s recall
+    const at = s.now();
+    s.m.claim({ who: 0, roundId: s.m.state.roundId, claimId: 'h1', coordinate: club.coordinate, answer: '9C' }, at);
+    s.until(() => s.log.some((x) => x.ok), 60_000);
+    return s.log.find((x) => x.ok).done - at;
+  };
+  const avg = (level) => { let t = 0; for (let i = 1; i <= 8; i++) t += solveTime(level, i); return t / 8; };
+  const easy = avg(0), boss = avg(5);
+  assert.ok(easy > boss + 2500, `level 1 ${easy} ms should be well slower than the boss ${boss} ms`);
+  assert.ok(boss >= 9 * CLUB_MIN_MS_PER_STAR);
+  const [lo, hi] = CAMPAIGN[5].starMs;
+  assert.ok(boss > 9 * lo && boss < 900 + 9 * hi + 400, 'boss time follows its starMs');
+});
+
 test('a higher level claims more runes (averaged over boards)', () => {
   const avg = (level) => { let sum = 0; for (let i = 0; i < 12; i++) sum += claimsInRound1({ level, persona: 'fire', seed: i + 1, boardSeed: 200 + i }).length; return sum / 12; };
   const easy = avg(0), hard = avg(5);

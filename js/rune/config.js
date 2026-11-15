@@ -71,11 +71,12 @@ export const PERSONAS = {
 
 /** The campaign, in order. Skill: memory = chance to remember a rune (before the persona's taste), typeMs = time per
  *  character, mistake = chance a remembered rune is remembered wrong, reactMs = delay before the first claim of a round,
- *  thinkMs = pause between claims. hp = the opponent's starting and maximum health. All are starting points for playtesting.
+ *  thinkMs = pause between claims, starMs = time per star when solving a Club seal (random in range).
+ *  hp = the opponent's starting and maximum health. All are starting points for playtesting.
  *  Every level uses the normal board and timing. lesson = the card shown before the level: a title and lines of plain text
  *  (level 1 explains every rune; the others are a guide to that opponent). */
 export const CAMPAIGN = [
-  { persona: 'fire',     memory: 0.35, typeMs: 450, mistake: 0.15, reactMs: 1600, thinkMs: 900, hp: 100,
+  { persona: 'fire',     memory: 0.35, typeMs: 450, mistake: 0.15, reactMs: 1600, thinkMs: 900, hp: 100, starMs: [800, 1200],
     lesson: { title: '怎么玩', lines: [
       '先记：板上有 25 个符文，显示 15 秒，尽量记住每个格子是什么。',
       '再抢：符文变成「?」后，把鼠标移到格子上直接打字，打对就自动认领，不用按 Enter。电脑也在抢，谁先打对归谁。打满长度还不对，这一格锁 1.5 秒。',
@@ -85,31 +86,31 @@ export const CAMPAIGN = [
       '♠ 黑桃（S）：你的下一个单词伤害翻倍（1.2 到 2.4 倍）。♣ 梅花（C）：封印对手，对方要按编号连完星星才能继续抢。',
       '把对手的生命打到 0 就赢了。这关的火法师只爱抢单词，先从它练起。',
     ] } },
-  { persona: 'ice',      memory: 0.42, typeMs: 380, mistake: 0.12, reactMs: 1350, thinkMs: 750, hp: 100,
+  { persona: 'ice',      memory: 0.42, typeMs: 380, mistake: 0.12, reactMs: 1350, thinkMs: 750, hp: 100, starMs: [700, 1050],
     lesson: { title: '对手攻略：冰法师', lines: [
       '冰法师先用数字攒护盾，再用 ♦ 方块把盾一次打出来（方块伤害 = 护盾 × 倍率）。',
       '它的盾越厚，方块越危险：抢走大点数的方块（10D、JD、QD、KD、AD），或者先把它的盾打掉。',
       '你也可以学它：先抢数字，再打方块。',
     ] } },
-  { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100,
+  { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100, starMs: [620, 930],
     lesson: { title: '对手攻略：圣疗师', lines: [
       '圣疗师一直抢 ♥ 红心回血（2 回 2 点，A 回 14 点），想跟你打持久战。',
       '红心输入 H，例如 5H、KH。抢走它的红心，它就拖不下去。',
       '一回合内多抢长单词，伤害要比它回得快。',
     ] } },
-  { persona: 'thunder',  memory: 0.57, typeMs: 270, mistake: 0.08, reactMs: 1000, thinkMs: 520, hp: 100,
+  { persona: 'thunder',  memory: 0.57, typeMs: 270, mistake: 0.08, reactMs: 1000, thinkMs: 520, hp: 100, starMs: [550, 830],
     lesson: { title: '对手攻略：雷法师', lines: [
       '雷法师先拿 ♠ 黑桃（输入 S，例如 8S、AS），让下一个单词伤害乘 1.2 到 2.4 倍，再用长单词打出重击。',
       '看到它拿了黑桃，就先把板上的长单词抢走。',
       '你也能这样打：先拿黑桃，再打你记得的最长的单词。',
     ] } },
-  { persona: 'star',     memory: 0.63, typeMs: 230, mistake: 0.06, reactMs: 850,  thinkMs: 430, hp: 100,
+  { persona: 'star',     memory: 0.63, typeMs: 230, mistake: 0.06, reactMs: 850,  thinkMs: 430, hp: 100, starMs: [480, 720],
     lesson: { title: '对手攻略：星术师', lines: [
       '星术师专抢 ♣ 梅花（输入 C，例如 6C、QC），不停封印你。点数是几，你就要连几颗星（A 是 14 颗）。',
       '被封印时按编号 1、2、3… 依次点星星，也可以按住鼠标拖过去。连得越快，越早回来抢。',
       '大点数的梅花先抢走，它就封不住你太久。',
     ] } },
-  { persona: 'archmage', memory: 0.72, typeMs: 200, mistake: 0.04, reactMs: 700,  thinkMs: 350, hp: 120,
+  { persona: 'archmage', memory: 0.72, typeMs: 200, mistake: 0.04, reactMs: 700,  thinkMs: 350, hp: 120, starMs: [420, 640],
     lesson: { title: '最终关：大法师', lines: [
       '大法师有 120 点生命，五种打法都会。',
       '它没有固定偏好：血少时抢红心，盾厚时打方块，有黑桃时抢长单词，落后时封印你。',
@@ -129,7 +130,7 @@ export const BOT_TUNING = {
   lowHp: 40, lowHpHeart: 2,    // at or below lowHp, Hearts score × lowHpHeart
   highRank: 13, highRankBonus: 1.3,   // K and A are worth grabbing whatever the persona
   wrongPauseMs: 600,           // extra pause after a miss
-  constellation: { baseMs: 900, perStarMs: [500, 900] },   // time to solve a Club puzzle: base + stars × random in range
+  constellation: { baseMs: 900, perStarMs: [500, 900] },   // time to solve a Club puzzle: base + stars × random in range (a level's starMs wins)
   /** Adaptive (boss) taste, checked in order: the first rule that fits picks the persona to play like. */
   adaptive: { lowHp: 45, shield: 12, behindBy: 3 },
 };

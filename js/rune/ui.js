@@ -100,6 +100,13 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
     if (next && e.key !== 'Backspace' && e.key !== 'Delete') onType(coord, next);   // only growing text can become right
   }, true);
 
+  const sealSince = new Map();                               // `${player}:${club id}` → when the seal badge first appeared
+  const sealSecs = (t0) => `${Math.floor((Date.now() - t0) / 1000)}s`;
+  setInterval(() => {                                         // keep the seal badges' seconds ticking between redraws
+    if (!sealSince.size) return;
+    root.querySelectorAll('.chip.cl[data-since] b').forEach((b) => { b.textContent = sealSecs(+b.parentElement.dataset.since); });
+  }, 250);
+
   const api = {
     /** Redraw the board from the client's authoritative view. */
     render(c) {
@@ -135,13 +142,21 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, isMenuO
       const t = el(`<div class="tt ${kind}"></div>`); t.textContent = text; toastEl.replaceChildren(t); setTimeout(() => t.remove(), 1700);
     },
     setBadges(combat, you) {
+      const live = new Set();
       combat.players.forEach((p, i) => {
         const chips = [];
         if (p.shield > 0) chips.push(`<span class="chip sh">盾 ${p.shield}</span>`);
         if (p.spade) chips.push(`<span class="chip sp">黑桃 ×${p.spade.toFixed(1)}</span>`);
-        if (p.club) chips.push(`<span class="chip cl">星座封印 ${p.club.stars}★</span>`);
+        if (p.club) {
+          // How long this seal has lasted, counted from when this screen first showed it. Nothing is sent for it, so
+          // it works the same online and against the computer, and says nothing about how long is left.
+          const key = `${i}:${p.club.id}`; live.add(key);
+          if (!sealSince.has(key)) sealSince.set(key, Date.now());
+          chips.push(`<span class="chip cl" data-since="${sealSince.get(key)}">星座封印 ${p.club.stars}★ · <b>${sealSecs(sealSince.get(key))}</b></span>`);
+        }
         $('.rune-badges.' + (i === 0 ? 'a' : 'b')).innerHTML = chips.join('');
       });
+      for (const k of sealSince.keys()) if (!live.has(k)) sealSince.delete(k);
     },
     setStill(still) { root.classList.toggle('still', still); },
     /** A longer-lived explanation under the board (first-time help). Replaces any hint already showing. */
