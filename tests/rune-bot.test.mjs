@@ -4,7 +4,7 @@ import { createMatch, PHASE } from '../js/rune/match.js';
 import { newClient, reduce } from '../js/rune/client.js';
 import { createBot, corrupt, kindOf } from '../js/rune/bot.js';
 import { newCombat, applyClaim } from '../js/rune/combat.js';
-import { CAMPAIGN, PERSONAS, TIMING, CLUB_MIN_MS_PER_STAR } from '../js/rune/config.js';
+import { CAMPAIGN, PERSONAS, TIMING, CLUB_MIN_MS_PER_STAR, BOT_TUNING } from '../js/rune/config.js';
 import { mulberry32 } from '../js/rune/rng.js';
 
 /** A match with a passive human (player 0) and a bot (player 1), driven by a fake clock in 100 ms ticks. */
@@ -94,10 +94,10 @@ test('each level solves Club seals at its own pace: higher levels faster, never 
   };
   const avg = (level) => { let t = 0; for (let i = 1; i <= 8; i++) t += solveTime(level, i); return t / 8; };
   const easy = avg(0), boss = avg(5);
-  assert.ok(easy > boss + 2500, `level 1 ${easy} ms should be well slower than the boss ${boss} ms`);
+  assert.ok(easy > boss + 1000, `level 1 ${easy} ms should be well slower than the boss ${boss} ms`);
   assert.ok(boss >= 9 * CLUB_MIN_MS_PER_STAR);
   const [lo, hi] = CAMPAIGN[5].starMs;
-  assert.ok(boss > 9 * lo && boss < 900 + 9 * hi + 400, 'boss time follows its starMs');
+  assert.ok(boss > 9 * lo && boss < BOT_TUNING.constellation.baseMs + 9 * hi + 400, 'boss time follows its starMs');
 });
 
 test('a higher level claims more runes (averaged over boards)', () => {
@@ -140,4 +140,20 @@ test('corrupt() always gives a different answer of the same length', () => {
   }
   assert.equal(kindOf('poker', 'QD'), 'diamond'); assert.equal(kindOf('word', 'sun'), 'word');
   assert.ok(Object.keys(PERSONAS).length === 6 && CAMPAIGN.length === 6);
+});
+
+test('a Club seal never keeps the bot out longer than its level\'s cap, even an Ace', () => {
+  for (let level = 0; level < CAMPAIGN.length; level++) {
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = solo({ level, seed, boardSeed: 1 }); s.join();
+      s.until(() => s.m.state.phase === PHASE.RECALLING);
+      const club = s.m.state.board.runes.find((r) => !r.claimedBy); club.type = 'poker'; club.value = 'AC';   // 14 stars
+      const at = s.now();
+      s.m.claim({ who: 0, roundId: s.m.state.roundId, claimId: 'h1', coordinate: club.coordinate, answer: 'AC' }, at);
+      s.until(() => s.log.some((x) => x.ok), 30_000);
+      const took = s.log.find((x) => x.ok).done - at;
+      assert.ok(took <= CAMPAIGN[level].sealCapMs + 200, `level ${level + 1}: sealed ${took} ms, cap ${CAMPAIGN[level].sealCapMs}`);
+      assert.ok(took >= 14 * CLUB_MIN_MS_PER_STAR, 'still slower than the rules allow');
+    }
+  }
 });

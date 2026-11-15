@@ -14,7 +14,8 @@ export function waveSkill(wave) {
     typeMs: Math.max(g.typeMsMin, base.typeMs * f),
     thinkMs: Math.max(g.thinkMsMin, base.thinkMs * f),
     reactMs: Math.max(g.reactMsMin, base.reactMs * f),
-    starMs: base.starMs.map((ms, i) => Math.max(g.starMsMin[i], ms * f)) };
+    starMs: base.starMs.map((ms, i) => Math.max(g.starMsMin[i], ms * f)),
+    sealCapMs: Math.max(g.sealCapMsMin, base.sealCapMs * f) };
 }
 export function foeHpFor(wave) {
   const hp = Math.min(E.foeHp.max, E.foeHp.start + E.foeHp.perWave * (wave - 1));
