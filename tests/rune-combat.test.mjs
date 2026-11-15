@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newCombat, applyClaim, clearClub, resetRound } from '../js/rune/combat.js';
+import { COMBAT } from '../js/rune/config.js';
 
 const rune = (type, value, id = 'x') => ({ id, type, value, coordinate: 'A1', claimedBy: null });
 const give = (s, who, patch) => { const c = structuredClone(s); Object.assign(c.players[who], patch); return c; };
@@ -13,10 +14,10 @@ test('word damage scales with length', () => {
 test('number grants shield', () => {
   for (const d of ['0', '4', '9']) {
     const { state, events } = applyClaim(newCombat(), 1, rune('number', d));
-    assert.equal(state.players[1].shield, 3); assert.equal(events[0].gain, 3); assert.equal(events[0].t, 'shield');
+    assert.equal(state.players[1].shield, COMBAT.shieldPerNumber); assert.equal(events[0].gain, COMBAT.shieldPerNumber); assert.equal(events[0].t, 'shield');
   }
   let s = newCombat(); for (const d of ['1', '2']) s = applyClaim(s, 0, rune('number', d)).state;
-  assert.equal(s.players[0].shield, 6);
+  assert.equal(s.players[0].shield, 2 * COMBAT.shieldPerNumber);
 });
 test('shield absorbs damage before HP', () => {
   const s = give(newCombat(), 1, { shield: 8 });
