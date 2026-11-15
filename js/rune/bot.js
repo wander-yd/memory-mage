@@ -31,6 +31,13 @@ export function adaptivePersona(me, foe, claimed) {
   if (claimed.foe >= claimed.me + A.behindBy) return 'star';
   return 'fire';
 }
+/** A persona's signature right now: some change with the situation (Healer once hurt, Ice once its Shield is thick). */
+export function signatureOf(persona, me) {
+  const alt = persona.signatureAlt;
+  if (!alt) return persona.signature;
+  const on = alt.when === 'hurt' ? (me.maxHp ?? VITALS.maxHp) - me.hp >= alt.at : alt.when === 'shield' ? me.shield >= alt.at : false;
+  return on ? alt.kind : persona.signature;
+}
 /** Which persona's taste the boss plays with right now. */
 export const adaptiveTaste = (me, foe, claimed) => PERSONAS[adaptivePersona(me, foe, claimed)].weights;
 
@@ -65,7 +72,7 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
   const P = PERSONAS[persona], rng = mulberry32(seed), T = BOT_TUNING, SIG = T.signature;
   const style = skill.style || T.defaultStyle;
   const B = { client: newClient(), memory: new Map(), memRound: 0, readyRound: 0, recallRound: 0,
-    next: 0, target: null, targetSig: false, react: false, solving: null, claimSeq: 0, claims: 0, misses: 0, plan: null };
+    next: 0, target: null, targetSig: false, targetKind: null, react: false, solving: null, claimSeq: 0, claims: 0, misses: 0, plan: null };
   const jitter = (ms) => ms * (0.75 + rng() * 0.5);
   const others = Object.keys(PERSONAS).filter((k) => k !== persona && !PERSONAS[k].adaptive);
 
@@ -96,12 +103,25 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
   }
 
   const count = (c, o) => c.board.runes.filter((r) => r.claimedBy === o).length;
+  /** After a signature rune, how many other runes come first. Builders (words, numbers) none; a Heart depends on health. */
+  function gapAfter(kind) {
+    if (SIG.noGapKinds.includes(kind)) return 0;
+    if (kind === 'heart') {
+      const me = B.client.combat.players[who], missing = (me.maxHp ?? VITALS.maxHp) - me.hp;   // already healed: claims apply at once
+      if (missing >= SIG.heartChain.stillHurt && rng() < SIG.heartChain.chance) return 0;
+      if (rng() < SIG.heartGreedy) return 0;
+    }
+    return SIG.gap + (rng() < SIG.longGapChance ? 1 : 0);
+  }
   /** The taste and signature the current plan plays with (the boss and "by situation" re-read the game every pick). */
   function lens(c, me, foe) {
     const pl = B.plan;
     if (!pl || pl.mode === 'plain') return { weights: null, sig: null };
     const key = pl.as === 'adaptive' ? adaptivePersona(me, foe, { me: count(c, OWNER[who]), foe: count(c, OWNER[1 - who]) }) : pl.as;
-    return { weights: PERSONAS[key].weights, sig: pl.mode === 'focus' ? PERSONAS[key].signature : null };
+    const Q = PERSONAS[key], now = signatureOf(Q, me);
+    // A taste that belongs to a situation (Healer's Hearts, Ice's Diamonds) only counts once that situation is on.
+    const weights = Q.signatureAlt && now !== Q.signatureAlt.kind ? { ...Q.weights, [Q.signatureAlt.kind]: 1 } : Q.weights;
+    return { weights, sig: pl.mode === 'focus' ? now : null };
   }
 
   function pickTarget(c) {
@@ -114,15 +134,13 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
     const scored = known.map(([coord, m]) => {
       const kind = kindOf(m.type, m.value), big = m.type === 'poker' && RANK_VALUE[rankOf(m.value)] >= SIG.bigRank;
       const isSig = !!sigOn && kind === sig;
-      let mine = worth(kind, m.value, me, foe, { bestWord });
-      if (isSig && kind === 'heart') mine = Math.max(mine, COMBAT.heal(rankOf(m.value)));   // a focused healer stocks up even at full health
-      let s = (mine + T.denyShare * worth(kind, m.value, foe, me, { bestWord })) * (weights ? weights[kind] ?? 1 : 1);
+      let s = (worth(kind, m.value, me, foe, { bestWord }) + T.denyShare * worth(kind, m.value, foe, me, { bestWord })) * (weights ? weights[kind] ?? 1 : 1);
       if (kind === 'heart' && me.hp <= T.lowHp) s *= T.lowHpHeart;
       if (m.type === 'poker' && RANK_VALUE[rankOf(m.value)] >= T.highRank) s *= T.highRankBonus;
       if (isSig) s *= SIG.bonus * (big ? SIG.bigBonus : 1);
       else if (resting && kind === sig) s *= SIG.gapPenalty;      // just took one: something else first
       s *= 1 + T.noise * (rng() * 2 - 1);
-      return { coord, s, m, sig: isSig };
+      return { coord, s, m, sig: isSig, kind };
     }).sort((a, b) => b.s - a.s);
     // Not always the very best: pick among the top few, better ones more often.
     const top = scored.slice(0, Math.max(1, style.topN || 1)), w = top.map((t) => Math.max(t.s, 1e-6) ** T.pickSharpness);
@@ -165,10 +183,10 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
         const first = t.sig && B.plan.sigClaims === 0;     // the round's first signature rune: pounce
         const react = B.react ? jitter(skill.reactMs) * (first ? SIG.reactMult : 1) : 0;
         const typeMult = t.sig ? (first ? SIG.typeMult : SIG.laterTypeMult) : 1;
-        B.react = false; B.target = t.coord; B.targetSig = t.sig;
+        B.react = false; B.target = t.coord; B.targetSig = t.sig; B.targetKind = t.kind;
         B.next = now + react + t.m.value.length * jitter(skill.typeMs) * typeMult; return;
       }
-      const coord = B.target, m = B.memory.get(coord), wasSig = B.targetSig; B.target = null; B.targetSig = false;
+      const coord = B.target, m = B.memory.get(coord), wasSig = B.targetSig; B.target = null; B.targetSig = false;   // targetKind stays until the next pick: gapAfter() reads it
       const rune = c.board.runes.find((r) => r.coordinate === coord);
       if (!m || !rune || rune.claimedBy) {
         if (wasSig && rune?.claimedBy === OWNER[1 - who]) tilt();
@@ -177,7 +195,7 @@ export function createBot({ who = 1, persona = 'fire', skill, seed = (Math.rando
       const res = actions.claim({ roundId: c.roundId, claimId: `bot-${c.roundId}-${++B.claimSeq}`, coordinate: coord, answer: m.value }, now) || {};
       if (res.ok) {
         B.claims++;
-        if (wasSig) { B.plan.sigClaims++; B.plan.gap = SIG.gap + (rng() < SIG.longGapChance ? 1 : 0); }
+        if (wasSig) { B.plan.sigClaims++; B.plan.gap = gapAfter(B.targetKind); }
         else if (B.plan.gap > 0) B.plan.gap--;
       }
       if (res.reason === 'taken' && wasSig) tilt();

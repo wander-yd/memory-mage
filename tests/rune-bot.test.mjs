@@ -260,3 +260,69 @@ test('endless: later waves focus less and switch more, within the limits', () =>
     }
   });
 });
+
+// ---------- signatures that follow the situation, and which kinds may be taken back to back ----------
+/** A focused bot that remembers everything; `cards` replace board runes (numbers stay), `me` patches its starting state. */
+function focusedGame({ persona, seed, cards = [], me = {}, level = 2 }) {
+  const s = solo({ persona, seed, boardSeed: 600 + seed, skill: { ...CAMPAIGN[level], memory: 1, mistake: 0, style: { focus: 1, switch: 0, topN: 3 } } });
+  s.join();
+  const poker = s.m.state.board.runes.filter((r) => r.type === 'poker');
+  poker.forEach((r) => { r.type = 'word'; r.value = 'oak'; });                       // only the cards the test asks for
+  const spots = s.m.state.board.runes.filter((r) => r.type === 'word').slice(0, cards.length);
+  spots.forEach((r, i) => { r.type = 'poker'; r.value = cards[i]; });
+  Object.assign(s.m.state.combat.players[1], me);
+  return s;
+}
+const kindAns = (a) => (/^\d$/.test(a) ? 'number' : /^(10|[2-9JQKA])[HDSC]$/.test(a) ? { D: 'diamond', S: 'spade', H: 'heart', C: 'club' }[a.slice(-1)] : 'word');
+/** Of the bot's claims that follow one of `kind`, the share that are `kind` again. */
+function backToBack(games, kind, limit = 99) {
+  let pairs = 0, same = 0;
+  for (const ok of games) for (let k = 1; k < Math.min(ok.length, limit); k++) if (kindAns(ok[k - 1].answer) === kind) { pairs++; if (kindAns(ok[k].answer) === kind) same++; }
+  return { pairs, share: same / Math.max(1, pairs) };
+}
+const playRound = (s) => { s.until(() => s.m.state.phase === PHASE.ROUND_END || s.m.state.phase === PHASE.MATCH_END); return s.calls.filter((c) => c.ok); };
+
+test('builders go back to back: Ice chains Numbers, Fire chains Words', () => {
+  const ice = backToBack(Array.from({ length: 20 }, (_, i) => playRound(focusedGame({ persona: 'ice', seed: i }))), 'number', 5);
+  assert.ok(ice.pairs > 20 && ice.share > 0.6, `ice number→number ${ice.share}`);
+  const fire = backToBack(Array.from({ length: 20 }, (_, i) => playRound(focusedGame({ persona: 'fire', seed: i }))), 'word');
+  assert.ok(fire.pairs > 20 && fire.share > 0.8, `fire word→word ${fire.share}`);
+});
+
+test('Ice switches to Diamonds once its Shield is thick, grabs them faster, and spaces them out', () => {
+  const firstD = (shield) => {
+    let at = 0, n = 0;
+    for (let i = 0; i < 20; i++) {
+      const s = focusedGame({ persona: 'ice', seed: i, cards: ['KD'], me: { shield } });
+      s.until(() => s.m.state.phase === PHASE.RECALLING); const t0 = s.now();
+      s.until(() => s.calls.some((c) => c.ok && c.answer === 'KD') || s.m.state.phase !== PHASE.RECALLING);
+      const c = s.calls.find((x) => x.ok && x.answer === 'KD'); if (c) { at += c.now - t0; n++; }
+    }
+    return at / Math.max(1, n);
+  };
+  const thin = firstD(0), thick = firstD(15);
+  assert.ok(thick < thin * 0.6, `KD at ${thick} ms with 15 Shield vs ${thin} ms with none`);
+  const d = backToBack(Array.from({ length: 20 }, (_, i) => playRound(focusedGame({ persona: 'ice', seed: i, cards: ['KD', 'QD', 'JD'], me: { shield: 15 } }))), 'diamond');
+  assert.ok(d.pairs > 15 && d.share < 0.25, `diamond→diamond ${d.share}`);
+});
+
+test('Healer builds Shield at full health and only goes for Hearts once hurt', () => {
+  let heartsFull = 0, numbersFull = 0, firstFull = 0, heartFirstHurt = 0;
+  for (let i = 0; i < 20; i++) {
+    const full = playRound(focusedGame({ persona: 'healer', seed: i, cards: ['KH', 'QH'] })).slice(0, 4);
+    heartsFull += full.filter((c) => kindAns(c.answer) === 'heart').length; numbersFull += full.filter((c) => kindAns(c.answer) === 'number').length;
+    firstFull += full.length;
+    const hurt = playRound(focusedGame({ persona: 'healer', seed: i, cards: ['KH', 'QH'], me: { hp: 70 } }));
+    if (hurt[0] && kindAns(hurt[0].answer) === 'heart') heartFirstHurt++;
+  }
+  assert.ok(heartsFull / firstFull < 0.1, `hearts at full health ${heartsFull}/${firstFull}`);
+  assert.ok(numbersFull / firstFull > 0.5, `numbers at full health ${numbersFull}/${firstFull}`);
+  assert.ok(heartFirstHurt >= 12, `hurt healer opens with a Heart ${heartFirstHurt}/20`);
+});
+
+test('a badly hurt Healer often takes two Hearts in a row; a lightly hurt one mostly does not', () => {
+  const chain = (hp) => backToBack(Array.from({ length: 40 }, (_, i) => playRound(focusedGame({ persona: 'healer', seed: i, cards: ['KH', 'QH', '9H', '8H'], me: { hp } }))), 'heart');
+  const bad = chain(55), light = chain(92);
+  assert.ok(bad.pairs > 20 && light.pairs > 10, `pairs ${bad.pairs} / ${light.pairs}`);
+  assert.ok(bad.share > light.share + 0.2 && light.share < 0.3, `heart→heart badly hurt ${bad.share}, lightly ${light.share}`);
+});

@@ -55,14 +55,17 @@ export const WORDS = [
 /** Computer opponents. Each one has a fixed taste for six kinds of rune; a higher weight means it goes for that kind first
  *  and remembers it more often (see BOT_TUNING.memoryFromWeight). `adaptive` personas switch taste by situation instead.
  *  signature = its favourite kind: in a focused round it grabs these faster and values them more (see BOT_TUNING.signature).
- *  The adaptive boss has none of its own: it uses the signature of whoever it is playing like. */
+ *  The adaptive boss has none of its own: it uses the signature of whoever it is playing like.
+ *  signatureAlt = the signature changes with the situation: `when: 'hurt'` once missing ≥ `at` HP, `when: 'shield'` once
+ *  Shield ≥ `at`. Healer builds shield at full health and goes for Hearts once hurt; Ice builds shield, then cashes it in.
+ *  Until then its taste for that kind counts as neutral (1), so a full-health Healer only takes a Heart to keep it from you. */
 export const PERSONAS = {
   fire:    { name: '火法师', signature: 'word', blurb: '偏爱单词，擅长速攻，专抢长单词。',
              weights: { word: 1.8, number: 0.5, diamond: 0.6, spade: 0.8, heart: 0.5, club: 0.6 } },
-  ice:     { name: '冰法师', signature: 'number', blurb: '先用数字攒盾，再用方块把盾一次打出来。',
+  ice:     { name: '冰法师', signature: 'number', signatureAlt: { kind: 'diamond', when: 'shield', at: 12 }, blurb: '先用数字攒盾，再用方块把盾一次打出来。',
              weights: { word: 0.6, number: 3.0, diamond: 1.8, spade: 0.5, heart: 0.6, club: 0.5 } },
-  healer:  { name: '圣疗师', signature: 'heart', blurb: '一直回血，和你打持久战。',
-             weights: { word: 0.7, number: 1.2, diamond: 0.6, spade: 0.5, heart: 2.4, club: 0.6 } },
+  healer:  { name: '圣疗师', signature: 'number', signatureAlt: { kind: 'heart', when: 'hurt', at: 6 }, blurb: '满血时攒护盾，受伤就抢红心回血，和你打持久战。',
+             weights: { word: 0.7, number: 2.0, diamond: 0.6, spade: 0.5, heart: 2.4, club: 0.6 } },
   thunder: { name: '雷法师', signature: 'spade', blurb: '先拿黑桃倍率，再用长单词打出一记重击。',
              weights: { word: 1.3, number: 0.5, diamond: 0.6, spade: 2.4, heart: 0.5, club: 0.6 } },
   star:    { name: '星术师', signature: 'club', blurb: '不停用梅花封印你，打乱你的节奏。',
@@ -103,7 +106,7 @@ export const CAMPAIGN = [
   { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100, starMs: [290, 450], sealCapMs: 5200,
     style: { focus: 0.65, switch: 0.20, topN: 3 },
     lesson: { title: '对手攻略：圣疗师', lines: [
-      '圣疗师一直抢 ♥ 红心回血（2 回 2 点，A 回 14 点），想跟你打持久战。',
+      '圣疗师满血时先攒护盾，一掉血就抢 ♥ 红心回血（2 回 2 点，A 回 14 点），想跟你打持久战。',
       '红心输入 H，例如 5H、KH。抢走它的红心，它就拖不下去。',
       '一回合内多抢长单词，伤害要比它回得快。',
     ] } },
@@ -152,7 +155,10 @@ export const BOT_TUNING = {
     reactMult: 0.45, typeMult: 0.6,           // the first signature rune of the round
     laterTypeMult: 0.8,                       // later signature runes
     gap: 1, longGapChance: 0.25,              // other runes in between (sometimes one more)
-    gapPenalty: 0.3,                          // during the gap its signature scores × this, so it really takes something else
+    noGapKinds: ['word', 'number'],           // these build up, so they may be taken back to back
+    heartChain: { stillHurt: 12, chance: 0.5 },   // after a Heart, still missing ≥ stillHurt HP: this chance of another one right away
+    heartGreedy: 0.15,                        // and this chance of no gap after a Heart whatever its health
+    gapPenalty: 0.1,                          // during the gap its signature scores × this, so it really takes something else
     tiltOnDeny: 0.4,                          // you took the signature rune it was going for: chance it changes plan for the round
     smartSwitch: 0.5,                         // when it switches: share of the time it picks by situation (like the boss), else at random
   },
