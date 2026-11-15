@@ -71,6 +71,20 @@
     <div class="row"><button type="button" id="newBoard">换一块符文板</button><span class="muted small">符文板和对战页用的是同一套界面，这里只能看，不能打字。对战时符文板出现，镜头会停在中间；这里为了调视差，镜头照常移动。</span></div>
   </section>
 
+  <section class="panel sfx-box" id="sfxBox" aria-labelledby="h-sfx">
+    <div class="row"><h2 id="h-sfx">音效试听</h2><span class="muted small">点 ▶ 试听（音效关掉时也能听）。展开「调整」改音高、长短、音量，松开滑杆就会再播一次。调整只存在这个浏览器里，对战页也会用；想恢复，按「重置这个音效」或「全部重置」。调好后按「复制数值」把数字发给 Claude，写进游戏就对所有人生效。</span></div>
+    <div class="row">
+      <button type="button" id="sfxOn" aria-pressed="true">音效：开</button>
+      <label class="ctl" for="sfxVol">总音量<input type="range" id="sfxVol" min="0" max="100" step="5"></label>
+      <button type="button" id="sfxDemo" class="primary">连续播放一回合</button>
+      <span class="muted small" id="sfxTunedCount"></span>
+      <button type="button" id="sfxResetAll">全部重置</button>
+      <button type="button" id="sfxCopy">复制数值</button>
+    </div>
+    <textarea id="sfxExport" rows="6" readonly hidden aria-label="调整后的数值"></textarea>
+    <div class="sfx-list"></div>
+  </section>
+
   <section class="panel">
     <h2>图层（由远到近）</h2>
     <div class="scroll"><table><thead><tr><th>显示</th><th>图层</th><th>文件</th><th>深度（0 最远，1 最近）</th></tr></thead><tbody id="rows"></tbody></table></div>
