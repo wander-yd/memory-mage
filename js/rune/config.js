@@ -155,7 +155,7 @@ export const BOT_TUNING = {
     reactMult: 0.45, typeMult: 0.6,           // the first signature rune of the round
     laterTypeMult: 0.8,                       // later signature runes
     gap: 1, longGapChance: 0.25,              // other runes in between (sometimes one more)
-    noGapKinds: ['word', 'number'],           // these build up, so they may be taken back to back
+    noGapKinds: ['word', 'number', 'diamond'],   // may be taken back to back (a Diamond does not use up the Shield)
     heartChain: { stillHurt: 12, chance: 0.5 },   // after a Heart, still missing ≥ stillHurt HP: this chance of another one right away
     heartGreedy: 0.15,                        // and this chance of no gap after a Heart whatever its health
     gapPenalty: 0.1,                          // during the gap its signature scores × this, so it really takes something else
