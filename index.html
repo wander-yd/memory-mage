@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Memory Mage 符文对战</title>
+<title>Memory Mage · 记忆术士</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;0,700;1,400&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="icon" href="assets/icons/fireball.png">
 <link rel="stylesheet" href="css/site.css">
@@ -13,7 +13,7 @@
 </head>
 <body class="duel-page">
 <header class="topbar">
-  <span class="brand">法师对决工作台</span>
+  <span class="brand">Memory Mage · 记忆术士</span>
   <nav class="tabs" aria-label="工作区"><a href="./" aria-current="page">对战</a><a href="preview.html">场景预览</a><a href="workshop.html">像素工坊</a></nav>
 </header>
 <main class="duel">
@@ -44,6 +44,9 @@
           <button type="button" id="sfxBtn" aria-pressed="true">音效</button>
           <label class="c" for="sfxVol">音效音量<input type="range" id="sfxVol" min="0" max="100" step="5" style="width:110px"></label>
           <label class="c" for="scenePick">场景<select id="scenePick" style="width:auto"></select></label>
+        </div>
+        <div class="row dev-row"><span class="muted small">开发者</span>
+          <button type="button" id="devBtn" aria-pressed="false" title="在顶部显示场景预览、像素工坊">显示开发工具（场景预览、像素工坊）</button>
         </div>
   <details class="panel">
     <summary><h2 style="display:inline">规则</h2></summary>

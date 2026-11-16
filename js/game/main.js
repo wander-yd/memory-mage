@@ -16,6 +16,7 @@ import { readJson, writeJson, removeKey } from '../shared/storage.js';
 import { ENDLESS } from '../rune/config.js';
 import { waveSkill, foeHpFor, isBossWave, newRun, scoreClaim, scoreDamage, scoreMiss, clearWave, cleanRecords, addRun, cleanSave, saveOf } from '../rune/endless.js';
 import { $, esc } from '../shared/util.js';
+import { mountDevTools } from '../shared/devtools.js';
 
 mountScenePicker($('scenePick'));
 mountFullscreen($('fsbox'), $('fsBtn'), { key: false });   // F is a letter players type here
@@ -44,6 +45,7 @@ sfx.onChange((s) => {
   if (document.activeElement !== v) v.value = Math.round(s.volume * 100);
 });
 $('sfxBtn').addEventListener('click', () => sfx.toggle());
+mountDevTools($('devBtn'));
 $('sfxVol').addEventListener('input', (e) => { sfx.setVolume(e.target.value / 100); if (+e.target.value > 0 && !sfx.state.on) sfx.setOn(true); });
 /** Battle sounds, played when each spell lands (in step with the animation). The launch sound comes from the stage. */
 function impactSound(e) {
