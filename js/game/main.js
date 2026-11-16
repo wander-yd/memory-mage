@@ -12,7 +12,7 @@ import { createSfx } from '../shared/sfx.js';
 import { mountHud } from '../scene/hud.js';
 import { VITALS, TIMING, SUDDEN_DEATH, PERSONAS, CAMPAIGN, FREE_DIFFICULTY } from '../rune/config.js';
 import { createBot } from '../rune/bot.js';
-import { readJson, writeJson, removeKey } from '../shared/storage.js';
+import { readJson, writeJson, removeKey, readText, writeText } from '../shared/storage.js';
 import { ENDLESS } from '../rune/config.js';
 import { waveSkill, foeHpFor, isBossWave, newRun, scoreClaim, scoreDamage, scoreMiss, clearWave, cleanRecords, addRun, cleanSave, saveOf } from '../rune/endless.js';
 import { $, esc } from '../shared/util.js';
@@ -91,6 +91,8 @@ for (const surface of [gameUi, menu, document.querySelector('.stage-tools')]) { 
 }
 /** mode: 'interaction' (full panel), 'bar' (small clickable bar at the bottom, board stays visible), 'idle' (nothing). */
 function showScreen(html, mode = 'interaction') {
+  menuAt = null;                                   // a menu screen sets this again right after
+  gameUi.classList.toggle('menu', mode === 'menu');
   gameUi.classList.toggle('battle', mode === 'bar' || mode === 'gameover');
   gameUi.classList.toggle('compact', mode === 'bar' || mode === 'gameover');   // not 'bar': site.css already uses that name
   gameUi.classList.toggle('gameover', mode === 'gameover');
@@ -233,6 +235,7 @@ function render() {
   $('surrender').disabled = !G.role || ['WAITING', 'MATCH_END'].includes(c.phase);
   if (c.phase !== 'COUNTDOWN') ui.setCountdown(null);                 // don't wait for the next clock tick
   ui.showConstellation(c.challenge && c.phase === 'RECALLING' ? c.challenge : null);
+  $('stage').classList.toggle('in-menu', c.phase === 'WAITING');   // no health bars or round number before a match starts
   syncHud(); renderPanel();
 }
 
@@ -263,8 +266,8 @@ function renderPanel() {
     const stats = p ? `<p class="muted">共 ${c.round} 回合 · 生命 你 ${p[me].hp} / 对手 ${p[1 - me].hp} · 护盾 你 ${p[me].shield} / 对手 ${p[1 - me].shield} · 板上已显示所有答案</p>` : '';
     showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">GAME OVER</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (sd ? `<p class="muted">${sd}</p>` : '') + stats}</div>
       <div class="row go-actions">${G.solo && soloNext(won) ? '<button type="button" class="primary" id="nextLevel">下一关</button>' : ''}${G.role === 'host' && !why ? `<button type="button" ${G.solo && soloNext(won) ? '' : 'class="primary"'} id="rematch">再来一局</button>` : ''}${G.role === 'guest' && !why ? '<span class="muted">等待房主开始下一局…</span>' : ''}
-      <button type="button" id="toLobby">返回大厅</button></div></div>`, 'gameover');
-    $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', leave);
+      <button type="button" id="toLobby">返回菜单</button></div></div>`, 'gameover');
+    $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', () => leave());
     $('nextLevel')?.addEventListener('click', () => startCampaign(G.solo.level + 1));
     if (G.solo) recordSolo(won, c);
   }
@@ -303,38 +306,123 @@ function linkLostDetail(reason) {
   return `${what}；${mine}；对方页面最后报告：${G.peerVis === 'hidden' ? '在后台' : '在前台'}。`;
 }
 
-// ---------- lobby ----------
-function lobby(message = '') {
+// ---------- menus ----------
+// Home (继续战役 / 单人模式 / 双人模式), the single-player screen with tabs (战役 / 无尽模式 / 自由对战), and the two-player screen.
+// lobby(message, to) shows one of them; `to` = { screen: 'home' | 'solo' | 'duo', tab }. Leaving a match reloads the page,
+// so where to come back to is kept in sessionStorage across that reload.
+const BACK_KEY = 'mmage.menu.back', TAB_KEY = 'mmage.menu.tab.v1';
+const SOLO_TABS = [['campaign', '战役'], ['endless', '无尽模式'], ['free', '自由对战']];
+let menuAt = null;                                  // the menu screen on show (null while playing or on a lesson card)
+const freePick = { persona: 'fire', diff: 1 };
+const levelTag = (i) => (i === CAMPAIGN.length - 1 ? 'BOSS' : `第 ${i + 1} 关`);
+function takeBack() {
+  try { const v = JSON.parse(sessionStorage.getItem(BACK_KEY)); sessionStorage.removeItem(BACK_KEY); return v; } catch { return null; }
+}
+/** Where "back to the menu" should land for the match being played now. */
+function originOf() {
+  if (!G.solo) return { screen: G.role ? 'duo' : 'home' };
+  return { screen: 'solo', tab: { campaign: 'campaign', free: 'free', endless: 'endless' }[G.solo.mode] || 'campaign' };
+}
+
+function lobby(message = '', to = takeBack() || { screen: 'home' }) {
   stopSession();
   G.client = newClient(); G.panelKey = ''; render(); ui.show(false); ui.setClock('', null);
-  showScreen(`<div class="lobby"><div class="eyebrow">Memory Mage · 符文记忆对战</div>${soloLobby()}<h2 class="title">双人联机：创建或加入房间</h2>
-    <p class="muted small" style="max-width:60ch">一个人创建房间，把房间码发给朋友；另一个人输入房间码加入。房主是红法师，客人是蓝法师。</p>
-    <label class="c muted small">联机方式 <select id="netMode" style="width:auto"><option value="peer">在线（两台电脑，需要网络）</option><option value="local">同一浏览器的两个标签页（测试用）</option></select></label>
-    <div class="row"><button type="button" class="primary" id="mkRoom">创建房间</button><span class="muted">或</span>
-      <input id="roomCode" maxlength="5" placeholder="房间码" autocomplete="off" spellcheck="false" aria-label="房间码"><button type="button" id="joinRoom">加入房间</button></div>
-    <p class="muted small" id="lobbyMsg" role="status">${esc(message)}</p></div>`);
-  mountSoloLobby();
+  if (to.screen === 'solo') soloScreen(to.tab, message);
+  else if (to.screen === 'duo') duoScreen(message);
+  else homeScreen(message);
+}
+function menuFocus() { view.querySelector('[data-autofocus]')?.focus({ preventScroll: true }); }
+function backButton() { return '<button type="button" class="menu-back" id="menuBack" aria-label="返回主菜单">← 返回</button>'; }
+function mountBack() { $('menuBack')?.addEventListener('click', () => lobby('', { screen: 'home' })); }
+function mountHowTo() { $('howTo')?.addEventListener('click', () => { setMenu(true); const d = menu.querySelector('details'); if (d) d.open = true; }); }
+
+function homeScreen(message = '') {
+  const prog = soloProgress(), all = prog.cleared >= CAMPAIGN.length, next = Math.min(prog.cleared, CAMPAIGN.length - 1);
+  const save = cleanSave(readJson(ENDLESS_SAVE, null));
+  const campaign = all ? ['战役已通关', '选择关卡重玩'] : [prog.cleared ? '继续战役' : '开始战役', `${levelTag(next)} · ${PERSONAS[CAMPAIGN[next].persona].name}`];
+  showScreen(`<div class="menu-home">
+    <div class="menu-brand"><h1>Memory Mage</h1><p>记忆术士 · 符文记忆对战</p></div>
+    <div class="menu-main">
+      <button type="button" class="menu-big primary" id="goCampaign" data-autofocus data-persona="${all ? '' : CAMPAIGN[next].persona}"><b>${campaign[0]}</b><span>${esc(campaign[1])}</span></button>
+      <button type="button" class="menu-big" id="goSolo"><b>单人模式</b><span>${save ? `无尽模式进行中 · 第 ${save.wave} 波` : '战役选关 · 无尽模式 · 自由对战'}</span></button>
+      <button type="button" class="menu-big" id="goDuo"><b>双人模式</b><span>和朋友联机对战</span></button>
+    </div>
+    <div class="menu-foot"><button type="button" id="howTo">规则</button></div>
+    ${message ? `<p class="small menu-msg" role="status">${esc(message)}</p>` : ''}</div>`, 'menu');
+  menuAt = 'home';
+  $('goCampaign').addEventListener('click', () => (all ? soloScreen('campaign') : startCampaign(next, { screen: 'home' })));
+  $('goSolo').addEventListener('click', () => soloScreen());
+  $('goDuo').addEventListener('click', () => duoScreen());
+  mountHowTo(); menuFocus();
+}
+
+function soloScreen(tab = readText(TAB_KEY) || 'campaign', message = '') {
+  if (!SOLO_TABS.some(([id]) => id === tab)) tab = 'campaign';
+  writeText(TAB_KEY, tab);
+  const body = tab === 'endless' ? endlessLobby() : tab === 'free' ? freeLobby() : campaignLobby();
+  showScreen(`<div class="menu-page">
+    <div class="menu-head">${backButton()}<h2 class="title">单人模式</h2><span></span></div>
+    <div class="menu-tabs" role="tablist" aria-label="单人模式">${SOLO_TABS.map(([id, name]) =>
+      `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}" ${id === tab ? 'data-autofocus' : 'tabindex="-1"'}>${name}${id === 'free' && !freeUnlocked() ? ' 🔒' : ''}</button>`).join('')}</div>
+    <div class="menu-body" role="tabpanel">${message ? `<p class="small menu-msg" role="status">${esc(message)}</p>` : ''}${body}</div></div>`, 'menu');
+  menuAt = 'solo';
+  mountBack(); mountHowTo();
+  const tabs = [...view.querySelectorAll('[role=tab]')];
+  tabs.forEach((b, i) => {
+    b.addEventListener('click', () => soloScreen(b.dataset.tab));
+    b.addEventListener('keydown', (e) => {                      // arrow keys move between tabs
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (d) { e.preventDefault(); soloScreen(tabs[(i + d + tabs.length) % tabs.length].dataset.tab); }
+    });
+  });
+  if (tab === 'endless') mountEndlessLobby();
+  else if (tab === 'free') mountFreeLobby();
+  else view.querySelectorAll('.lvl[data-level]').forEach((b) => b.addEventListener('click', () => startCampaign(+b.dataset.level)));
+  menuFocus();
+}
+
+function duoScreen(message = '') {
+  showScreen(`<div class="menu-page">
+    <div class="menu-head">${backButton()}<h2 class="title">双人模式</h2><span></span></div>
+    <p class="muted small menu-note">一个人创建房间，把房间码发给朋友；另一个人输入房间码加入。房主是红法师，客人是蓝法师。</p>
+    <div class="duo-cards">
+      <section class="duo-card"><h3>创建房间</h3><p class="muted small">你当房主（红法师），得到一个房间码。</p>
+        <button type="button" class="primary" id="mkRoom" data-autofocus>创建房间</button></section>
+      <section class="duo-card"><h3>加入房间</h3><p class="muted small">输入朋友给你的 5 位房间码（蓝法师）。</p>
+        <div class="row"><input id="roomCode" maxlength="5" placeholder="房间码" autocomplete="off" spellcheck="false" aria-label="房间码"><button type="button" id="joinRoom">加入</button></div></section>
+    </div>
+    ${isLocalhost ? `<label class="c muted small menu-note">联机方式 <select id="netMode" style="width:auto"><option value="peer">在线（两台电脑）</option><option value="local">同一浏览器的两个标签页（测试用）</option></select></label>` : ''}
+    <p class="small menu-msg" id="lobbyMsg" role="status">${esc(message)}</p></div>`, 'menu');
+  menuAt = 'duo';
+  mountBack();
   $('mkRoom').addEventListener('click', createRoom);
   $('joinRoom').addEventListener('click', joinByCode);
   $('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinByCode(); });
+  menuFocus();
 }
+// Esc on the single-player or two-player screen goes back to the home screen (the game menu handles its own Esc first).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !menu.hidden || (menuAt !== 'solo' && menuAt !== 'duo')) return;
+  e.preventDefault(); lobby('', { screen: 'home' });
+});
 const lobbyMsg = (t) => { const m = $('lobbyMsg'); if (m) m.textContent = t; };
-const lobbyBusy = (b) => ['mkRoom', 'joinRoom', 'roomCode', 'netMode'].forEach((id) => { const x = $(id); if (x) x.disabled = b; });
+const lobbyBusy = (b) => ['mkRoom', 'joinRoom', 'roomCode', 'netMode', 'menuBack'].forEach((id) => { const x = $(id); if (x) x.disabled = b; });
+const netMode = () => $('netMode')?.value || 'peer';
 
 async function createRoom() {
-  const mode = $('netMode').value; lobbyBusy(true); lobbyMsg('正在创建房间…');
+  const mode = netMode(); lobbyBusy(true); lobbyMsg('正在创建房间…');
   try {
     G.room = await hostRoom(mode); G.role = 'host'; G.you = 0;
     showScreen(`<div class="lobby"><div class="eyebrow">房间已创建</div><div class="roomcode" id="codeShow">${G.room.code}</div>
       <p class="muted">把这个房间码发给朋友，等他加入……${mode === 'local' ? '（请在同一浏览器的另一个标签页打开本页，选「同一浏览器的两个标签页」后输入）' : ''}</p>
       <div class="row"><button type="button" id="copyCode">复制房间码</button><button type="button" id="cancelRoom">取消</button></div></div>`);
     $('copyCode').addEventListener('click', () => { navigator.clipboard?.writeText(G.room.code).catch(() => {}); ui.toast('已复制'); });
-    $('cancelRoom').addEventListener('click', () => lobby());
+    $('cancelRoom').addEventListener('click', () => lobby('', { screen: 'duo' }));
     G.room.onLink((link) => { G.link = withHeartbeat(link, { extra: () => ({ hn: nowMs() }) }); attachGuest(); });
-  } catch (err) { lobby(err.message); }
+  } catch (err) { lobby(err.message, { screen: 'duo' }); }
 }
 async function joinByCode() {
-  const code = normalizeCode($('roomCode').value), mode = $('netMode').value;
+  const code = normalizeCode($('roomCode').value), mode = netMode();
   if (code.length !== 5) { lobbyMsg('房间码是 5 位字母或数字'); return; }
   lobbyBusy(true); lobbyMsg('正在连接…');
   try {
@@ -346,7 +434,7 @@ async function joinByCode() {
       G.client = { ...G.client, phase: 'MATCH_END', endReason: 'host-lost', endDetail: linkLostDetail(reason), challenge: null }; render();
     });
     showScreen('<div class="stack center"><h2 class="title">已连接，等待房主开始……</h2></div>', 'bar');
-  } catch (err) { lobby(err.message); }
+  } catch (err) { lobby(err.message, { screen: 'duo' }); }
 }
 
 // ---------- single player ----------
@@ -358,34 +446,42 @@ const freeUnlocked = () => soloProgress().cleared >= CAMPAIGN.length;
 /** Is there a next campaign level to offer on the result screen? */
 const soloNext = (won) => G.solo?.mode === 'campaign' && won && G.solo.level + 1 < CAMPAIGN.length;
 
-function soloLobby() {
+function campaignLobby() {
   const prog = soloProgress();
   const levels = CAMPAIGN.map((lv, i) => {
-    const P = PERSONAS[lv.persona], open = i <= prog.cleared, best = prog.best[i];
-    const tag = i === CAMPAIGN.length - 1 ? 'BOSS' : `第 ${i + 1} 关`;
-    return `<button type="button" class="lvl${i < prog.cleared ? ' done' : ''}" data-level="${i}" ${open ? '' : 'disabled'} title="${esc(P.blurb)}">
-      <small>${tag}${i < prog.cleared ? ' ✓' : ''}</small><b>${esc(P.name)}</b><span>${open ? esc(P.blurb) : '打赢上一关解锁'}</span>
-      ${best ? `<em>最好：剩 ${best.hp} 血 · ${best.rounds} 回合</em>` : ''}</button>`;
+    const P = PERSONAS[lv.persona], open = i <= prog.cleared, done = i < prog.cleared, best = prog.best[i], next = i === prog.cleared;
+    const state = done ? 'done' : next ? 'next' : 'locked';
+    return `<button type="button" class="lvl ${state}${i === CAMPAIGN.length - 1 ? ' boss' : ''}" data-level="${i}" data-persona="${lv.persona}" ${open ? '' : 'disabled'} title="${esc(P.blurb)}">
+      <small>${levelTag(i)}${done ? ' · ✓ 已通关' : next ? ' · 下一关' : ''}</small><b>${open ? '' : '🔒 '}${esc(P.name)}</b>
+      <span>${open ? esc(P.blurb) : '打赢上一关解锁'}</span>${best ? `<em>最好：剩 ${best.hp} 血 · ${best.rounds} 回合</em>` : ''}</button>`;
   }).join('');
-  const free = freeUnlocked()
-    ? `<div class="row"><label class="c muted small">对手 <select id="freePersona" style="width:auto">${Object.entries(PERSONAS).map(([id, P]) => `<option value="${id}">${esc(P.name)}</option>`).join('')}</select></label>
-       <label class="c muted small">难度 <select id="freeDiff" style="width:auto">${FREE_DIFFICULTY.map((d, i) => `<option value="${i}" ${i === 1 ? 'selected' : ''}>${d.name}</option>`).join('')}</select></label>
-       <button type="button" id="freeGo">开始自由对战</button></div>`
-    : `<p class="muted small">通关全部 ${CAMPAIGN.length} 关后开放自由对战（任选对手和难度）。</p>`;
-  return `<h2 class="title">单人战役：对战电脑法师</h2><p class="muted small">第一次玩？从第 1 关开始，开打前会先讲怎么玩。<button type="button" id="howTo">完整规则</button></p>
-    <div class="levels">${levels}</div>${free}<hr class="sep">${endlessLobby()}<hr class="sep">`;
+  return `<p class="muted small menu-note">第一次玩？从第 1 关开始，开打前会先讲怎么玩。<button type="button" id="howTo">完整规则</button></p>
+    <div class="levels">${levels}</div>`;
 }
-function mountSoloLobby() {
-  mountEndlessLobby();
-  $('howTo')?.addEventListener('click', () => { setMenu(true); const d = menu.querySelector('details'); if (d) d.open = true; });
-  view.querySelectorAll('.lvl[data-level]').forEach((b) => b.addEventListener('click', () => startCampaign(+b.dataset.level)));
+function freeLobby() {
+  if (!freeUnlocked()) {
+    return `<div class="menu-locked"><b>🔒 自由对战还没开放</b><p class="muted">通关战役全部 ${CAMPAIGN.length} 关后，可以任选对手和难度。</p></div>`;
+  }
+  const cards = Object.entries(PERSONAS).map(([id, P]) => `<button type="button" class="pick" data-persona="${id}" aria-pressed="${id === freePick.persona}">
+    <b>${esc(P.name)}</b><span>${esc(P.blurb)}</span></button>`).join('');
+  const diffs = FREE_DIFFICULTY.map((d, i) => `<button type="button" data-diff="${i}" aria-pressed="${i === freePick.diff}">${d.name}</button>`).join('');
+  return `<div class="picks" role="group" aria-label="对手">${cards}</div>
+    <div class="free-go"><div class="seg" role="group" aria-label="难度">${diffs}</div><button type="button" class="primary" id="freeGo" data-autofocus>开始自由对战</button></div>`;
+}
+function mountFreeLobby() {
+  view.querySelectorAll('.pick').forEach((b) => b.addEventListener('click', () => {
+    freePick.persona = b.dataset.persona; view.querySelectorAll('.pick').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+  view.querySelectorAll('[data-diff]').forEach((b) => b.addEventListener('click', () => {
+    freePick.diff = +b.dataset.diff; view.querySelectorAll('[data-diff]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
   $('freeGo')?.addEventListener('click', () => {
-    const persona = $('freePersona').value, d = FREE_DIFFICULTY[+$('freeDiff').value];
-    startSolo({ mode: 'free', level: d.level, persona, skill: CAMPAIGN[d.level], hp: VITALS.startHp });
+    const d = FREE_DIFFICULTY[freePick.diff];
+    startSolo({ mode: 'free', level: d.level, persona: freePick.persona, skill: CAMPAIGN[d.level], hp: VITALS.startHp });
   });
 }
 /** Before each campaign level: who the opponent is and what this level teaches. Nothing runs until "开始". */
-function startCampaign(level) {
+function startCampaign(level, back = { screen: 'solo', tab: 'campaign' }) {
   const lv = CAMPAIGN[level]; if (!lv) return;
   stopSession(); G.client = newClient(); G.panelKey = ''; render(); ui.show(false); ui.setClock('', null);
   const P = PERSONAS[lv.persona], tag = level === CAMPAIGN.length - 1 ? 'BOSS' : `第 ${level + 1} 关`;
@@ -393,9 +489,9 @@ function startCampaign(level) {
   showScreen(`<div class="lesson"><div class="eyebrow">${tag} · 对手：${esc(P.name)}</div>
     <h2 class="title">${esc(lv.lesson?.title || P.name)}</h2><ul>${lines}</ul>
     <p class="muted small">${esc(P.name)}：${esc(P.blurb)}${lv.hp !== VITALS.startHp ? `生命 ${lv.hp}。` : ''}</p>
-    <div class="row"><button type="button" class="primary" id="lessonGo">开始</button><button type="button" id="lessonBack">返回大厅</button></div></div>`);
+    <div class="row"><button type="button" class="primary" id="lessonGo">开始</button><button type="button" id="lessonBack">返回</button></div></div>`);
   $('lessonGo').addEventListener('click', () => startSolo({ mode: 'campaign', level, persona: lv.persona, skill: lv, hp: lv.hp }));
-  $('lessonBack').addEventListener('click', () => lobby());
+  $('lessonBack').addEventListener('click', () => lobby('', back));
   $('lessonGo').focus({ preventScroll: true });
 }
 /** First-time help: each hint shows once per browser, then never again. */
@@ -442,12 +538,11 @@ function endlessLobby() {
   const best = rec.best ? `最高分 <b>${fmtScore(rec.best.score)}</b>（打到第 ${rec.best.wave} 波）` : '还没有纪录';
   const recent = rec.recent.length ? `<details><summary class="muted small">最近 ${rec.recent.length} 次</summary><ol class="runs">${rec.recent.map((r) =>
     `<li>${fmtScore(r.score)} 分 · 第 ${r.wave} 波 <span class="muted">${esc(r.date)}</span></li>`).join('')}</ol></details>` : '';
-  const resume = save ? `<button type="button" class="primary" id="endlessResume">继续上次挑战（第 ${save.wave} 波 · 生命 ${save.hp} · ${fmtScore(save.score)} 分）</button>` : '';
-  return `<h2 class="title">无尽模式</h2>
-    <p class="muted small">对手一个接一个，打到输为止。你的血量会带到下一波，两波之间回 ${ENDLESS.healBetween} 点；每 ${ENDLESS.bossEvery} 波是一次 Boss。认领、连击、伤害和过关都会得分。</p>
+  const resume = save ? `<button type="button" class="primary" id="endlessResume" data-autofocus>继续上次挑战（第 ${save.wave} 波 · 生命 ${save.hp} · ${fmtScore(save.score)} 分）</button>` : '';
+  return `<p class="muted small menu-note">对手一个接一个，打到输为止。你的血量会带到下一波，两波之间回 ${ENDLESS.healBetween} 点；每 ${ENDLESS.bossEvery} 波是一次 Boss。认领、连击、伤害和过关都会得分。</p>
     ${endlessNote ? `<p class="small endless-note">${esc(endlessNote)}</p>` : ''}
-    <p>${best}</p>${recent}
-    <div class="row">${resume}<button type="button" ${save ? '' : 'class="primary"'} id="endlessNew">开始新挑战</button></div>`;
+    <p class="endless-best">${best}</p>
+    <div class="row">${resume}<button type="button" ${save ? '' : 'class="primary" data-autofocus'} id="endlessNew">开始新挑战</button></div>${recent}`;
 }
 function mountEndlessLobby() {
   $('endlessResume')?.addEventListener('click', () => { const save = cleanSave(readJson(ENDLESS_SAVE, null)); if (save) waveScreen(save); });
@@ -473,9 +568,9 @@ function waveScreen(run, result = null) {
     <div class="eyebrow">${result ? '下一波' : '无尽模式'} · 总分 ${fmtScore(run.score)}</div>
     <h2 class="title">第 ${run.wave} 波${boss ? ' · BOSS' : ''}：${esc(P.name)}</h2>
     <p class="muted">${esc(P.blurb)}对手生命 ${foeHp}，你的生命 ${run.hp} / ${ENDLESS.playerHp}。</p>
-    <div class="row"><button type="button" class="primary" id="waveGo">开始第 ${run.wave} 波</button><button type="button" id="waveBack">返回大厅（之后可以继续）</button></div></div>`);
+    <div class="row"><button type="button" class="primary" id="waveGo">开始第 ${run.wave} 波</button><button type="button" id="waveBack">返回菜单（之后可以继续）</button></div></div>`);
   $('waveGo').addEventListener('click', () => startWave(run));
-  $('waveBack').addEventListener('click', () => { writeJson(ENDLESS_SAVE, saveOf(run, false)); lobby(); });
+  $('waveBack').addEventListener('click', () => { writeJson(ENDLESS_SAVE, saveOf(run, false)); lobby('', { screen: 'solo', tab: 'endless' }); });
   $('waveGo').focus({ preventScroll: true });
 }
 function startWave(run) {
@@ -506,9 +601,9 @@ function endlessEnd(c) {
   showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">无尽模式结束 · ${how} · 第 ${run.wave} 波</div>
     <h2 class="title ${f.newBest ? 'win' : ''}">${fmtScore(run.score)} 分${f.newBest ? ' · 新纪录！' : ''}</h2>
     <p class="muted">${f.newBest ? '这是你的最高分。' : `最高分 ${fmtScore(f.best.score)}（第 ${f.best.wave} 波）。`}</p></div>
-    <div class="row go-actions"><button type="button" class="primary" id="endlessAgain">再来一次</button><button type="button" id="toLobby">返回大厅</button></div></div>`, 'gameover');
+    <div class="row go-actions"><button type="button" class="primary" id="endlessAgain">再来一次</button><button type="button" id="toLobby">返回菜单</button></div></div>`, 'gameover');
   $('endlessAgain').addEventListener('click', () => { endlessNote = ''; waveScreen(newRun()); });
-  $('toLobby').addEventListener('click', leave);
+  $('toLobby').addEventListener('click', () => leave());
 }
 
 // ---------- host session ----------
@@ -569,11 +664,15 @@ function stopSession() {
   Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0, solo: null, bot: null });
   $('menuInfo').textContent = MENU_INFO; ui.setScore(null);
 }
-function leave() { stopSession(); location.reload(); }
+/** Leave the match: reload the page (a clean slate) and come back to the menu it was started from. */
+function leave(to = originOf()) {
+  try { sessionStorage.setItem(BACK_KEY, JSON.stringify(to)); } catch { /* storage blocked: home screen it is */ }
+  stopSession(); location.reload();
+}
 window.addEventListener('beforeunload', () => { try { G.link?.close(); } catch { /* leaving anyway */ } });
 setInterval(tickClock, 100);
 
-$('leave').addEventListener('click', leave);
+$('leave').addEventListener('click', () => leave());
 $('surrender').addEventListener('click', () => {           // two clicks, like restart, so it is never an accident
   const b = $('surrender');
   if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = '确定投降？再点一次'; setTimeout(() => { delete b.dataset.armed; b.textContent = '投降'; }, 3000); return; }

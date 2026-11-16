@@ -87,7 +87,7 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
     const pending=new Promise(resolve=>{release=resolve;});
     const elements=new Map(), applied=[];
     const el=id=>{
-      if(!elements.has(id))elements.set(id,{hidden:id==='gameMenu',handlers:{},attrs:{'aria-pressed':'true'},textContent:'',querySelectorAll:()=>[],
+      if(!elements.has(id))elements.set(id,{hidden:id==='gameMenu',handlers:{},attrs:{'aria-pressed':'true'},textContent:'',querySelectorAll:()=>[],querySelector:()=>null,
         classList:{toggle(){}},addEventListener(k,f){this.handlers[k]=f},setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},focus(){}});
       return elements.get(id);
     };

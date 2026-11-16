@@ -91,16 +91,6 @@ summary{cursor:pointer}
 .game-ui.gameover .eyebrow{font-size:clamp(10px,1.1cqw,14px);letter-spacing:.3em}
 .game-ui.gameover .title{margin:0;font-size:clamp(18px,3cqw,38px)!important;line-height:1.1}
 .game-ui.gameover .title.win{color:#ffe08a}.game-ui.gameover .title.lose{color:#ff9a8a}
-/* Single player: campaign level picker in the lobby. */
-.levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px;width:100%}
-.lvl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:8px 10px;white-space:normal;line-height:1.3}
-.lvl small{font-size:.8em;letter-spacing:.12em;color:var(--gold)}
-.lvl b{font-size:1.15em}
-.lvl span{font-size:.85em;color:var(--muted)}
-.lvl em{font-style:normal;font-size:.8em;color:var(--gold)}
-.lvl.done{border-color:var(--gold)}
-.lvl:disabled{opacity:.45}
-.lobby .sep{width:100%;border:0;border-top:1px solid var(--line);margin:4px 0}
 .lesson{display:flex;flex-direction:column;gap:10px;max-width:70ch;margin:0 auto}
 .lesson ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;line-height:1.5}
 .lesson .row{display:flex;gap:8px}
@@ -110,3 +100,85 @@ summary{cursor:pointer}
 .score-parts b{font-variant-numeric:tabular-nums;color:var(--gold)}
 .runs{margin:6px 0 0;padding-left:22px;font-size:13px;line-height:1.6}
 .endless-note{color:var(--gold)}
+
+/* ---------- Menus: home, single player (tabs), two players ---------- */
+.stage.in-menu .hud{display:none}                       /* no health bars or round number before a match */
+.stage.in-menu .stage-tools{top:3%}
+.game-ui.menu{inset:5% 4% 5%}
+.game-ui.menu .duel-panel{width:min(860px,100%);background:#131319ee;border-color:#3b3544;padding:clamp(10px,1.8cqw,22px);font-size:clamp(11px,1.15cqw,15px)}
+.game-ui.menu:has(.menu-home) .duel-panel{width:min(440px,100%);background:#131319d9}
+.game-ui.menu .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* Each mage has a colour: card edges, names and the selected state use it. */
+[data-persona=fire]{--pc:#ff7a59}[data-persona=ice]{--pc:#6fb6ff}[data-persona=healer]{--pc:#5fd38d}
+[data-persona=thunder]{--pc:#b896ff}[data-persona=star]{--pc:#f2c94c}[data-persona=archmage]{--pc:#ff6fa8}
+/* Home */
+.menu-home{display:flex;flex-direction:column;gap:clamp(10px,1.6cqw,18px);align-items:stretch;text-align:center}
+.menu-brand h1{margin:0;font:700 clamp(26px,4.4cqw,52px)/1 var(--hud);letter-spacing:.04em;color:var(--gold);text-shadow:0 2px 0 #0008,0 0 24px #d2a85a44}
+.menu-brand p{margin:.4em 0 0;color:var(--muted);letter-spacing:.2em;font-size:clamp(10px,1.1cqw,14px)}
+.menu-main{display:flex;flex-direction:column;gap:clamp(6px,1cqw,10px)}
+.menu-big{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:clamp(8px,1.3cqw,16px) clamp(12px,1.8cqw,22px);border-radius:12px;text-align:left;background:#1d1c26;border:1px solid var(--line)}
+.menu-big b{font-size:clamp(15px,1.9cqw,24px);letter-spacing:.04em}
+.menu-big span{font-size:.9em;color:var(--muted)}
+.menu-big:hover{border-color:var(--gold);background:#24222e}
+.menu-big.primary{background:linear-gradient(180deg,#3a2f22,#251f19);border-color:var(--gold);box-shadow:0 0 18px #d2a85a33}
+.menu-big.primary:hover{background:linear-gradient(180deg,#46382a,#2c241c)}
+.menu-big.primary b{color:#ffe0a0}.menu-big.primary span{color:#e2cfa8}
+.menu-foot{display:flex;justify-content:center;gap:8px}
+.menu-msg{color:var(--gold);margin:0}
+.menu-msg:empty{display:none}
+/* Single / two player pages */
+.menu-page{display:flex;flex-direction:column;gap:clamp(8px,1.2cqw,14px)}
+.menu-head{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.menu-head .title{margin:0;font:700 clamp(16px,2.2cqw,26px)/1.1 var(--hud)!important;letter-spacing:.04em;color:var(--gold)!important}
+.menu-back{justify-self:start}
+.menu-note{margin:0}
+.menu-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.menu-tabs button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:6px clamp(8px,1.4cqw,16px);color:var(--muted);font-size:1.05em}
+.menu-tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--gold)}
+.menu-tabs button:hover{color:var(--text)}
+.menu-body{display:flex;flex-direction:column;gap:clamp(8px,1.2cqw,12px)}
+/* Campaign: 2 rows of 3, the boss last with a gold edge */
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1cqw,10px);width:100%}
+.lvl{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;padding:clamp(6px,1cqw,12px) clamp(8px,1.2cqw,14px);white-space:normal;line-height:1.3;border-left:3px solid var(--pc,var(--gold));background:#1b1a23}
+.lvl small{font-size:.8em;letter-spacing:.1em;color:var(--muted)}
+.lvl b{font-size:1.2em;color:var(--pc)}
+.lvl span{font-size:.85em;color:#b4b4c4}
+.lvl em{font-style:normal;font-size:.8em;color:var(--gold)}
+.lvl.done small{color:var(--ok)}
+.lvl.next{box-shadow:0 0 0 1px var(--pc),0 0 16px color-mix(in srgb,var(--pc) 35%,transparent);background:#221f2b}
+.lvl.next small{color:var(--pc)}
+.lvl.boss{border:1px solid var(--gold);border-left:3px solid var(--pc)}
+.lvl.locked,.lvl:disabled{opacity:1;cursor:not-allowed;background:#16161d;border-left-color:#4a4a58}
+.lvl.locked b{color:#9c9cac}.lvl.locked span{color:#8a8a9a}
+/* Free battle: pick a mage, then a difficulty */
+.picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(6px,1cqw,10px)}
+.pick{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;white-space:normal;line-height:1.3;padding:clamp(6px,1cqw,12px);border-left:3px solid var(--pc,var(--gold));background:#1b1a23}
+.pick b{color:var(--pc);font-size:1.1em}.pick span{font-size:.85em;color:#b4b4c4}
+.pick[aria-pressed=true]{color:inherit;border-color:var(--pc);box-shadow:0 0 0 1px var(--pc);background:#24212e}
+.free-go{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+.seg{display:inline-flex}
+.seg button{border-radius:0;margin-left:-1px}
+.seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}.seg button:last-child{border-radius:0 8px 8px 0}
+.seg button[aria-pressed=true]{background:#2c2618;position:relative}
+.menu-locked{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:clamp(16px,4cqw,48px) 8px;border:1px dashed var(--line);border-radius:12px}
+.menu-locked b{font-size:1.2em}.menu-locked p{margin:0}
+/* Endless */
+.endless-best{margin:0;font-size:1.1em}.endless-best b{color:var(--gold);font-size:1.3em}
+/* Two players */
+.duo-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,1.2cqw,14px)}
+.duo-card{display:flex;flex-direction:column;align-items:flex-start;gap:clamp(6px,1cqw,10px);padding:clamp(10px,1.6cqw,18px);border:1px solid var(--line);border-radius:12px;background:#1b1a23}
+.duo-card h3{margin:0;font:700 clamp(15px,1.8cqw,22px)/1.1 var(--hud);color:var(--text)}
+.duo-card p{margin:0}
+.duo-card input{font:600 clamp(14px,1.6cqw,18px) var(--mono);text-transform:uppercase;text-align:center;width:7ch;letter-spacing:.2em;background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:6px 8px}
+/* Small screens: two columns, cards stacked */
+@container (max-width:620px){
+  .levels,.picks{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .duo-cards{grid-template-columns:1fr}
+  .game-ui.menu{inset:15% 3% 3%}                        /* clear of the 音乐 / 菜单 / 全屏 buttons */
+  .game-ui.menu:has(.menu-page){padding-top:0}
+}
+/* Menu buttons use the gold theme, and pages sit at a fixed top so switching tabs never makes the panel jump. */
+.game-ui.menu button.primary{background:linear-gradient(180deg,#3a2f22,#2a221a);border-color:var(--gold);color:#ffe0a0}
+.game-ui.menu button.primary:hover{background:linear-gradient(180deg,#46382a,#30271d)}
+.game-ui.menu button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.game-ui.menu:has(.menu-page){align-items:flex-start;padding-top:2%}
