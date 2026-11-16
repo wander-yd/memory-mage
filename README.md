@@ -2,7 +2,7 @@
 
 纯静态网站，没有构建步骤，没有服务器。
 
-- `index.html`（首页）：符文记忆对战。单人战役（对战电脑法师，6 关，通关后开放自由对战），或双人联机（房主创建房间码，客人输入加入）
+- `index.html`（首页）：Memory Mage · 记忆术士，符文记忆对战。顶部的「场景预览」「像素工坊」默认对玩家隐藏，在游戏菜单里打开「显示开发工具」、网址加 `?dev`，或在 localhost 时显示。单人战役（对战电脑法师，6 关，通关后开放自由对战），或双人联机（房主创建房间码，客人输入加入）
 - `preview.html`：场景预览（伪 3D 视差、灯光、角色动画、可改文字的界面，以及和对战页同一套的符文板，只能看）
 - `game.html`：旧地址，自动跳到首页（保留旧链接，带上网址参数）
 - `workshop.html`：像素工坊（还原像素格、去背景、调色板、逐帧修改、sprite sheet 导出）。`convert.html` 只是跳转到这里的旧地址
@@ -38,6 +38,7 @@ js/shared/storage.js     不会出错的 localStorage 读写
 js/shared/store.js       像素工坊把 sheet 交给场景页（只存在本机浏览器）
 js/shared/fullscreen.js  全屏按钮
 js/shared/util.js        小工具：$、clamp、lerp、esc 等
+js/shared/devtools.js    对战页顶部开发工具（场景预览、像素工坊）的显示开关
 js/workshop/main.js      像素工坊的界面
 js/workshop/convert.js   唯一的转换流程，预览和导出都走它
 js/workshop/engine-worker.js  在后台线程跑两个转换引擎（Pixel Snapper、unfake）
