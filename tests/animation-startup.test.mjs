@@ -93,6 +93,7 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
     };
     const source=readFileSync(new URL('../js/game/main.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
     vm.runInNewContext(source,{
+      mountLanguageSettings(){},translateElements(){},onLanguageChange(){},t:k=>k,
       $:el,esc:v=>v,createBattleStage:()=>pending,mountFullscreen(){},mountScenePicker(){},mountDevTools(){},
       mountHud:()=>({setHp(){},setName(){},setRound(){}}),
       mountRuneUi:()=>({hint(){},setScore(){},show(){},render(){},setBadges(){},showConstellation(){},setClock(){},setStill(){},toast(){},claimResult(){},setCountdown(){},clearInput(){},setNetWarning(){}}),
@@ -110,3 +111,4 @@ test('Duel applies the current menu switch after an asynchronous stage load',asy
     assert.equal(el('animBtn').attrs['aria-pressed'],String(!turnOff));
   }
 });
+
