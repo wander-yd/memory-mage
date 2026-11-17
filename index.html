@@ -13,7 +13,7 @@
 </head>
 <body class="duel-page">
 <header class="topbar">
-  <span class="brand">Memory Mage · 记忆术士</span>
+  <span class="brand" data-i18n="title">Memory Mage · 记忆术士</span>
   <nav class="tabs" aria-label="工作区"><a href="./" aria-current="page">对战</a><a href="preview.html">场景预览</a><a href="workshop.html">像素工坊</a></nav>
 </header>
 <main class="duel">
@@ -25,7 +25,7 @@
     <div class="rune-layer" id="runeLayer"></div>
     <div class="stage-tools">
       <button type="button" id="musicBtn" aria-pressed="true" title="背景音乐开关">音乐</button>
-      <button type="button" id="menuBtn" aria-haspopup="dialog" aria-controls="gameMenu" aria-expanded="false">菜单</button>
+      <button type="button" id="menuBtn" data-i18n="menu" aria-haspopup="dialog" aria-controls="gameMenu" aria-expanded="false">菜单</button>
       <button type="button" class="fsbtn" id="fsBtn" title="全屏">全屏</button>
     </div>
     <div class="game-ui" id="gameUi">
@@ -33,17 +33,18 @@
     </div>
     <section class="game-menu-screen" id="gameMenu" role="dialog" aria-modal="true" aria-labelledby="menuTitle" hidden>
       <div class="panel game-menu-panel">
-        <div class="spread"><h2 class="title" id="menuTitle">游戏菜单</h2><button type="button" id="menuClose">返回游戏</button></div>
+        <div class="spread"><h2 class="title" id="menuTitle" data-i18n="gameMenu">游戏菜单</h2><button type="button" id="menuClose" data-i18n="resume">返回游戏</button></div>
         <p class="muted small" id="menuInfo">双人联机 · 房主是红法师，客人是蓝法师。计时不会因为打开菜单而暂停。</p>
         <div class="row">
+          <label class="c"><span data-i18n="language">语言</span> <select data-language-picker aria-label="Language / 语言"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label>
           <button type="button" id="restart">重新开始</button>
           <button type="button" id="surrender" disabled>投降</button>
-          <button type="button" id="leave">离开房间</button>
-          <button type="button" id="animBtn" aria-pressed="true">场景动画</button>
-          <label class="c" for="musicVol">音乐音量<input type="range" id="musicVol" min="0" max="100" step="5" style="width:110px"></label>
+          <button type="button" id="leave" data-i18n="leave">离开房间</button>
+          <button type="button" id="animBtn" data-i18n="animation" aria-pressed="true">场景动画</button>
+          <label class="c" for="musicVol"><span data-i18n="musicVolume">音乐音量</span><input type="range" id="musicVol" min="0" max="100" step="5" style="width:110px"></label>
           <button type="button" id="sfxBtn" aria-pressed="true">音效</button>
-          <label class="c" for="sfxVol">音效音量<input type="range" id="sfxVol" min="0" max="100" step="5" style="width:110px"></label>
-          <label class="c" for="scenePick">场景<select id="scenePick" style="width:auto"></select></label>
+          <label class="c" for="sfxVol"><span data-i18n="sfxVolume">音效音量</span><input type="range" id="sfxVol" min="0" max="100" step="5" style="width:110px"></label>
+          <label class="c" for="scenePick"><span data-i18n="scene">场景</span><select id="scenePick" style="width:auto"></select></label>
         </div>
         <div class="row dev-row"><span class="muted small">开发者</span>
           <button type="button" id="devBtn" aria-pressed="false" title="在顶部显示场景预览、像素工坊">显示开发工具（场景预览、像素工坊）</button>
@@ -76,4 +77,5 @@
 <script type="module" src="js/game/main.js"></script>
 </body>
 </html>
+
 
