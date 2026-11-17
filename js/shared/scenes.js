@@ -1,10 +1,11 @@
+import { t, onLanguageChange } from './i18n.js';
 // The arenas the site can show. Both the preview page and the duel read the choice from here.
 import { readText, writeText } from './storage.js';
 import { applySceneSettings } from './fx.js';
 
 export const SCENES = [
-  { id: 'terrace', name: '月下石台', file: 'data/terrace.json' },
-  { id: 'arena', name: '旧竞技场', file: 'data/scene.json' },
+  { id: 'terrace', get name() { return t("scene.terrace"); }, file: 'data/terrace.json' },
+  { id: 'arena', get name() { return t("scene.arena"); }, file: 'data/scene.json' },
 ];
 const KEY = 'studio.scene.v1';
 const known = (id) => SCENES.some((s) => s.id === id);
@@ -22,6 +23,7 @@ export function mountScenePicker(select) {
   if (!select) return;
   const cur = currentSceneId();
   for (const s of SCENES) select.add(new Option(s.name, s.id, false, s.id === cur));
+  onLanguageChange(() => { for (const option of select.options) option.textContent = SCENES.find(s => s.id === option.value).name; });
   select.addEventListener('change', () => {
     writeText(KEY, select.value);
     location.hash = select.value; location.reload();
@@ -34,3 +36,4 @@ export async function loadSceneData() {
   applySceneSettings(scene, currentSceneId());
   return { scene, actors, actor: actors[scene.actor || 'redMage'] };
 }
+

@@ -1,3 +1,4 @@
+import { t } from '../shared/i18n.js';
 // Rune battle tunables. Everything a designer might want to tweak lives here; logic modules read it, never hard-code it.
 
 export const GRID = { cols: 'ABCDEFG'.split(''), rows: 7, occupied: 25 };
@@ -60,17 +61,17 @@ export const WORDS = [
  *  Shield ≥ `at`. Healer builds shield at full health and goes for Hearts once hurt; Ice builds shield, then cashes it in.
  *  Until then its taste for that kind counts as neutral (1), so a full-health Healer only takes a Heart to keep it from you. */
 export const PERSONAS = {
-  fire:    { name: '火法师', signature: 'word', blurb: '偏爱单词，擅长速攻，专抢长单词。',
+  fire:    { get name() { return t("mage.fire"); }, signature: 'word', get blurb() { return t("mage.fire.about"); },
              weights: { word: 1.8, number: 0.5, diamond: 0.6, spade: 0.8, heart: 0.5, club: 0.6 } },
-  ice:     { name: '冰法师', signature: 'number', signatureAlt: { kind: 'diamond', when: 'shield', at: 12 }, blurb: '先用数字攒盾，再用方块把盾一次打出来。',
+  ice:     { get name() { return t("mage.ice"); }, signature: 'number', signatureAlt: { kind: 'diamond', when: 'shield', at: 12 }, get blurb() { return t("mage.ice.about"); },
              weights: { word: 0.6, number: 3.0, diamond: 1.8, spade: 0.5, heart: 0.6, club: 0.5 } },
-  healer:  { name: '圣疗师', signature: 'number', signatureAlt: { kind: 'heart', when: 'hurt', at: 6 }, blurb: '满血时攒护盾，受伤就抢红心回血，和你打持久战。',
+  healer:  { get name() { return t("mage.healer"); }, signature: 'number', signatureAlt: { kind: 'heart', when: 'hurt', at: 6 }, get blurb() { return t("mage.healer.about"); },
              weights: { word: 0.7, number: 2.0, diamond: 0.6, spade: 0.5, heart: 2.4, club: 0.6 } },
-  thunder: { name: '雷法师', signature: 'spade', blurb: '先拿黑桃倍率，再用长单词打出一记重击。',
+  thunder: { get name() { return t("mage.thunder"); }, signature: 'spade', get blurb() { return t("mage.thunder.about"); },
              weights: { word: 1.3, number: 0.5, diamond: 0.6, spade: 2.4, heart: 0.5, club: 0.6 } },
-  star:    { name: '星术师', signature: 'club', blurb: '不停用梅花封印你，打乱你的节奏。',
+  star:    { get name() { return t("mage.star"); }, signature: 'club', get blurb() { return t("mage.star.about"); },
              weights: { word: 0.8, number: 0.6, diamond: 0.6, spade: 0.6, heart: 0.6, club: 2.6 } },
-  archmage:{ name: '大法师', blurb: '最终 Boss：五种打法都会，按局势随时切换。', adaptive: true,
+  archmage:{ get name() { return t("mage.archmage"); }, get blurb() { return t("mage.archmage.about"); }, adaptive: true,
              weights: { word: 1, number: 1, diamond: 1, spade: 1, heart: 1, club: 1 } },
 };
 
@@ -87,54 +88,54 @@ export const PERSONAS = {
 export const CAMPAIGN = [
   { persona: 'fire',     memory: 0.35, typeMs: 450, mistake: 0.15, reactMs: 1600, thinkMs: 900, hp: 100, starMs: [350, 550], sealCapMs: 6000,
     style: { focus: 0.80, switch: 0.10, topN: 2 },
-    lesson: { title: '怎么玩', lines: [
-      '先记：板上有 25 个符文，显示 15 秒，尽量记住每个格子是什么。',
-      '再抢：符文变成「?」后，把鼠标移到格子上直接打字，打对就自动认领，不用按 Enter。电脑也在抢，谁先打对归谁。打满长度还不对，这一格锁 1.5 秒。',
-      '单词：攻击对手，越长伤害越高（每个字母 2 点）。数字：每个给你 4 点护盾，护盾先替你挡伤害。',
-      '扑克牌输入「点数 + 花色字母」，例如 7D、10H、QS、AC。点数越大效果越强（2 最弱，A 最强）。',
-      '♦ 方块（D）：伤害 = 你的护盾 × 倍率，不消耗护盾。♥ 红心（H）：回血。',
-      '♠ 黑桃（S）：你的下一个单词伤害翻倍（1.2 到 2.4 倍）。♣ 梅花（C）：封印对手，对方要按编号连完星星才能继续抢。',
-      '把对手的生命打到 0 就赢了。这关的火法师只爱抢单词，先从它练起。',
-    ] } },
+    lesson: { get title() { return t("lesson.1.title"); }, get lines() { return [
+      t("lesson.1.1"),
+      t("lesson.1.2"),
+      t("lesson.1.3"),
+      t("lesson.1.4"),
+      t("lesson.1.5"),
+      t("lesson.1.6"),
+      t("lesson.1.7"),
+    ]; } } },
   { persona: 'ice',      memory: 0.42, typeMs: 380, mistake: 0.12, reactMs: 1350, thinkMs: 750, hp: 100, starMs: [320, 500], sealCapMs: 5600,
     style: { focus: 0.75, switch: 0.13, topN: 2 },
-    lesson: { title: '对手攻略：冰法师', lines: [
-      '冰法师先用数字攒护盾，再用 ♦ 方块把盾一次打出来（方块伤害 = 护盾 × 倍率）。',
-      '它的盾越厚，方块越危险：抢走大点数的方块（10D、JD、QD、KD、AD），或者先把它的盾打掉。',
-      '你也可以学它：先抢数字，再打方块。',
-    ] } },
+    lesson: { get title() { return t("lesson.2.title"); }, get lines() { return [
+      t("lesson.2.1"),
+      t("lesson.2.2"),
+      t("lesson.2.3"),
+    ]; } } },
   { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100, starMs: [290, 450], sealCapMs: 5200,
     style: { focus: 0.65, switch: 0.20, topN: 3 },
-    lesson: { title: '对手攻略：圣疗师', lines: [
-      '圣疗师满血时先攒护盾，一掉血就抢 ♥ 红心回血（2 回 2 点，A 回 14 点），想跟你打持久战。',
-      '红心输入 H，例如 5H、KH。抢走它的红心，它就拖不下去。',
-      '一回合内多抢长单词，伤害要比它回得快。',
-    ] } },
+    lesson: { get title() { return t("lesson.3.title"); }, get lines() { return [
+      t("lesson.3.1"),
+      t("lesson.3.2"),
+      t("lesson.3.3"),
+    ]; } } },
   { persona: 'thunder',  memory: 0.57, typeMs: 270, mistake: 0.08, reactMs: 1000, thinkMs: 520, hp: 100, starMs: [260, 400], sealCapMs: 4800,
     style: { focus: 0.58, switch: 0.25, topN: 3 },
-    lesson: { title: '对手攻略：雷法师', lines: [
-      '雷法师先拿 ♠ 黑桃（输入 S，例如 8S、AS），让下一个单词伤害乘 1.2 到 2.4 倍，再用长单词打出重击。',
-      '看到它拿了黑桃，就先把板上的长单词抢走。',
-      '你也能这样打：先拿黑桃，再打你记得的最长的单词。',
-    ] } },
+    lesson: { get title() { return t("lesson.4.title"); }, get lines() { return [
+      t("lesson.4.1"),
+      t("lesson.4.2"),
+      t("lesson.4.3"),
+    ]; } } },
   { persona: 'star',     memory: 0.63, typeMs: 230, mistake: 0.06, reactMs: 850,  thinkMs: 430, hp: 100, starMs: [230, 360], sealCapMs: 4400,
     style: { focus: 0.50, switch: 0.30, topN: 3 },
-    lesson: { title: '对手攻略：星术师', lines: [
-      '星术师专抢 ♣ 梅花（输入 C，例如 6C、QC），不停封印你。点数是几，你就要连几颗星（A 是 14 颗）。',
-      '被封印时按编号 1、2、3… 依次点星星，也可以按住鼠标拖过去。连得越快，越早回来抢。',
-      '大点数的梅花先抢走，它就封不住你太久。',
-    ] } },
+    lesson: { get title() { return t("lesson.5.title"); }, get lines() { return [
+      t("lesson.5.1"),
+      t("lesson.5.2"),
+      t("lesson.5.3"),
+    ]; } } },
   { persona: 'archmage', memory: 0.72, typeMs: 200, mistake: 0.04, reactMs: 700,  thinkMs: 350, hp: 120, starMs: [200, 320], sealCapMs: 4000,
     style: { focus: 0.45, switch: 0.35, topN: 3 },
-    lesson: { title: '最终关：大法师', lines: [
-      '大法师有 120 点生命，五种打法都会。',
-      '它没有固定偏好：血少时抢红心，盾厚时打方块，有黑桃时抢长单词，落后时封印你。',
-      '用你在前面几关学到的一切打败它。',
-    ] } },
+    lesson: { get title() { return t("lesson.6.title"); }, get lines() { return [
+      t("lesson.6.1"),
+      t("lesson.6.2"),
+      t("lesson.6.3"),
+    ]; } } },
 ];
 /** Free battle (unlocked after the campaign): any persona, with the skill of one campaign level. */
 export const FREE_DIFFICULTY = [
-  { id: 'easy', name: '简单', level: 0 }, { id: 'normal', name: '普通', level: 2 }, { id: 'hard', name: '困难', level: 5 },
+  { id: 'easy', get name() { return t("difficulty.easy"); }, level: 0 }, { id: 'normal', get name() { return t("difficulty.normal"); }, level: 2 }, { id: 'hard', get name() { return t("difficulty.hard"); }, level: 5 },
 ];
 
 export const BOT_TUNING = {
@@ -186,3 +187,4 @@ export const ENDLESS = {
   },
   recentRuns: 10,
 };
+

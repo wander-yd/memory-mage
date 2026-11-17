@@ -1,3 +1,4 @@
+import { t, onLanguageChange } from './i18n.js';
 // Full-screen toggle for the stage. Uses the browser's real full screen where it exists;
 // iPhone Safari has none for page elements, so there the box is pinned over the whole window instead.
 export function mountFullscreen(box, button, { key = true } = {}) {
@@ -7,7 +8,7 @@ export function mountFullscreen(box, button, { key = true } = {}) {
   const exit = document.exitFullscreen || document.webkitExitFullscreen;
   const isOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement) || box.classList.contains('pseudo-fs');
   const pseudo = (on) => { box.classList.toggle('pseudo-fs', on); document.body.classList.toggle('no-scroll', on); sync(); };
-  const sync = () => { const on = isOn(); button.textContent = on ? '退出全屏' : '全屏'; button.setAttribute('aria-pressed', String(on)); window.dispatchEvent(new Event('resize')); };
+  const sync = () => { const on = isOn(); button.textContent = on ? t("fullscreen.exit") : t("fullscreen"); button.setAttribute('aria-pressed', String(on)); window.dispatchEvent(new Event('resize')); };
   function toggle() {
     setTimeout(sync, 400); setTimeout(sync, 1200);
     if (box.classList.contains('pseudo-fs')) return pseudo(false);
@@ -23,6 +24,7 @@ export function mountFullscreen(box, button, { key = true } = {}) {
     if (e.key === 'Escape' && box.classList.contains('pseudo-fs')) pseudo(false);
   });
   window.addEventListener('resize', () => { const on = isOn(); if (button.getAttribute('aria-pressed') !== String(on)) sync(); });
+  onLanguageChange(sync);
   sync();
 }
 
@@ -65,3 +67,4 @@ export function mountStageFit(box) {
   document.fonts?.ready.then(schedule);
   fit();
 }
+

@@ -1,3 +1,4 @@
+import { t, onLanguageChange, translateElements } from '../shared/i18n.js';
 // In-game rune UI: the floating 7×7 board, hover-and-type input, clock, toasts, buff chips and the constellation puzzle.
 // Pure DOM, no frameworks. Nothing here knows about networking: main.js feeds it state and handles what it reports.
 import { GRID, WRONG_LOCK_MS } from './config.js';
@@ -6,7 +7,7 @@ import { makeConstellation, createProgress, FIELD, MIN_GAP } from './constellati
 
 const SUIT = { H: '♥', D: '♦', S: '♠', C: '♣' };
 const NET_GIVE_UP = 20;
-const TYPE_NAME = { word: '单词', number: '数字', poker: '扑克牌' };
+const TYPE_NAME = { get word() { return t("rune.word"); }, get number() { return t("rune.number"); }, get poker() { return t("rune.card"); } };
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
 
 /** What a rune looks like face-up. Poker cards show a suit symbol; you still type the suit's first letter (7H). */
@@ -23,20 +24,29 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
     <div class="rune-clock" aria-live="off"><span class="lab"></span><span class="t"></span></div>
     <div class="rune-badges a"></div><div class="rune-badges b"></div>
     <div class="rune-score" hidden><span class="lab"></span><b></b><i class="gain"></i></div>
-    <div class="rune-board" role="group" aria-label="符文板 7×7">
+    <div class="rune-board" role="group" data-i18n-aria="rune.board" aria-label="${t("rune.board")}">
       <div class="axis cols" aria-hidden="true">${cols.map((c) => `<span>${c}</span>`).join('')}</div>
       <div class="axis rows" aria-hidden="true">${rows.map((r) => `<span>${r}</span>`).join('')}</div>
       <div class="cells"></div>
     </div>
     <div class="rune-toast" role="status" aria-live="polite"></div>
     <div class="rune-hint" role="status" aria-live="polite" hidden></div>
-    <div class="rune-tip" aria-hidden="true" hidden>扑克牌：点数 + 花色字母　♥ H　♦ D　♠ S　♣ C　例如 7H、10D、QS、AC</div>
-    <div class="rune-count" hidden aria-live="assertive"><b></b><span>比赛即将开始</span></div>
+    <div class="rune-tip" aria-hidden="true" hidden data-i18n="rune.cardTip">${t("rune.cardTip")}</div>
+    <div class="rune-count" hidden aria-live="assertive"><b></b><span data-i18n="phase.starting">${t("phase.starting")}</span></div>
     <div class="rune-net" hidden role="status"></div>
-    <div class="constellation" hidden role="dialog" aria-label="星座封印"><div class="ct"></div><svg viewBox="0 0 ${FIELD.w} ${FIELD.h}" preserveAspectRatio="xMidYMid meet"></svg></div>`;
+    <div class="constellation" hidden role="dialog" data-i18n-aria="seal.name" aria-label="${t("seal.name")}"><div class="ct"></div><svg viewBox="0 0 ${FIELD.w} ${FIELD.h}" preserveAspectRatio="xMidYMid meet"></svg></div>`;
   const $ = (s) => root.querySelector(s);
   const grid = $('.cells'), clock = $('.rune-clock'), toastEl = $('.rune-toast'), cs = $('.constellation'), svg = cs.querySelector('svg');
   const cells = new Map();
+  let repaintSeal = () => {}, hintText = null;
+  onLanguageChange(() => {
+    translateElements(root);
+    for (const coordinate of cells.keys()) paintCell(coordinate);
+    repaintSeal();
+    if (typeof hintText === 'function') $('.rune-hint').textContent = hintText();
+    toastEl.replaceChildren();
+  });
+  translateElements(root);
   // Occupied cells are laid out by coordinate (column letter, row number); each one floats on its own slow cycle.
   for (const r of rows) for (const c of cols) {
     const coord = c + r, cell = el(`<div class="cell" data-c="${coord}" data-state="empty">
@@ -61,8 +71,8 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
     cell.dataset.state = state; cell.dataset.type = r ? r.type : '';
     cell.dataset.owner = r && r.claimedBy ? (r.claimedBy === 'player1' ? '0' : '1') : '';
     cell.classList.toggle('sel', sel); cell.classList.toggle('pending', S.pending.has(coord)); cell.classList.toggle('locked', locked(coord));
-    let label = `${coord}，空格`;
-    if (r) label = `${coord}，${TYPE_NAME[r.type]}符文${r.claimedBy ? '，已被认领' : state === 'hidden' ? '，内容已隐藏' : ''}`;
+    let label = t("rune.emptyLabel", { coordinate: coord });
+    if (r) label = t("rune.label", { coordinate: coord, type: TYPE_NAME[r.type], status: r.claimedBy ? t("rune.claimed") : state === "hidden" ? t("rune.hidden") : "" });
     cell.setAttribute('aria-label', label);
     if (state === 'empty') { txt.textContent = ''; return; }
     if (sel && state === 'hidden') {
@@ -132,7 +142,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
       cell.classList.remove('bad'); void cell.offsetWidth; cell.classList.add('bad'); setTimeout(() => cell.classList.remove('bad'), 600);
     },
     /** "Opponent's connection is unstable" bar; seconds = how long they've been silent (null hides it). */
-    setNetWarning(seconds) { const n = $('.rune-net'); n.hidden = seconds == null; if (seconds != null) n.textContent = `对方连接不稳… 已等待 ${seconds} 秒（${NET_GIVE_UP} 秒没恢复就结束比赛）`; },
+    setNetWarning(seconds) { const n = $('.rune-net'); n.hidden = seconds == null; if (seconds != null) n.textContent = t("link.warning", { seconds, limit: NET_GIVE_UP }); },
     /** Big centred number before a match starts (null hides it). */
     setCountdown(n) { const c = $('.rune-count'); c.hidden = n == null; if (n != null) c.querySelector('b').textContent = n; },
     setClock(label, seconds, low) {
@@ -146,14 +156,14 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
       const live = new Set();
       combat.players.forEach((p, i) => {
         const chips = [];
-        if (p.shield > 0) chips.push(`<span class="chip sh">盾 ${p.shield}</span>`);
-        if (p.spade) chips.push(`<span class="chip sp">黑桃 ×${p.spade.toFixed(1)}</span>`);
+        if (p.shield > 0) chips.push(`<span class="chip sh">${t("badge.shield", { shield: p.shield })}</span>`);
+        if (p.spade) chips.push(`<span class="chip sp">${t("badge.spade", { multiplier: p.spade.toFixed(1) })}</span>`);
         if (p.club) {
           // How long this seal has lasted, counted from when this screen first showed it. Nothing is sent for it, so
           // it works the same online and against the computer, and says nothing about how long is left.
           const key = `${i}:${p.club.id}`; live.add(key);
           if (!sealSince.has(key)) sealSince.set(key, Date.now());
-          chips.push(`<span class="chip cl" data-since="${sealSince.get(key)}">星座封印 ${p.club.stars}★ · <b>${sealSecs(sealSince.get(key))}</b></span>`);
+          chips.push(`<span class="chip cl" data-since="${sealSince.get(key)}">${t("badge.seal", { stars: p.club.stars })} · <b>${sealSecs(sealSince.get(key))}</b></span>`);
         }
         $('.rune-badges.' + (i === 0 ? 'a' : 'b')).innerHTML = chips.join('');
       });
@@ -168,7 +178,8 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
     },
     /** A longer-lived explanation under the board (first-time help). Replaces any hint already showing. */
     hint(text, ms = 7000) {
-      const h = $('.rune-hint'); h.textContent = text; h.hidden = false;
+      hintText = text;
+      const h = $('.rune-hint'); h.textContent = typeof text === 'function' ? text() : text; h.hidden = false;
       clearTimeout(api._hintT); api._hintT = setTimeout(() => { h.hidden = true; }, ms);
     },
     show(visible) {
@@ -193,7 +204,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
         const paint = () => {
           svg.querySelectorAll('.star').forEach((g) => { const i = +g.dataset.i; g.classList.toggle('done', i < progress.next); g.classList.toggle('next', i === progress.next); });
           svg.querySelectorAll('line').forEach((l) => l.classList.toggle('on', +l.dataset.l < progress.next - 1));
-          cs.querySelector('.ct').textContent = progress.done ? '星座完成！' : `星座封印：按编号顺序连接星星（${progress.next} / ${stars.length}），点击或拖过发光的星星`;
+          cs.querySelector('.ct').textContent = progress.done ? t("seal.done") : t("seal.instructions", { next: progress.next, count: stars.length });
         };
         // Input: click the stars in order, or hold the button and sweep across them.
         //  · reach: the nearest star within REACH units counts (stars are at least MIN_GAP apart, so this is never ambiguous)
@@ -238,6 +249,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
         };
         svg.onpointerup = svg.onpointercancel = () => { last = null; };
         svg.onpointerleave = () => band.setAttribute('visibility', 'hidden');
+        repaintSeal = paint;
         paint();
       };
       build();
@@ -245,3 +257,4 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
   };
   return api;
 }
+
