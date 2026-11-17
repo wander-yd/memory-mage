@@ -1,3 +1,4 @@
+import { t as tr, localizedError } from '../shared/i18n.js';
 import { motionOffset, stepMotion } from '../shared/motion.js';
 // Battle stage: draws the arena and plays back the event list produced by rules.resolveRound.
 // Either mage can cast a fireball, raise a shield, take a hit or fall. Mage 0 is the red mage, mage 1 the blue one.
@@ -11,7 +12,7 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   const { scene, actor } = await loadSceneData();
   [canvas.width, canvas.height] = scene.size; [overlay.width, overlay.height] = scene.size;
   const R = createRenderer(canvas, scene);
-  if (!R) throw new Error('这个浏览器不支持 WebGL');
+  if (!R) throw localizedError("scene.noWebGL");
   const [W, H] = scene.size, M = scene.mages, ctx = overlay.getContext('2d');
   const idle = actor.clips.idle, cast = actor.clips.cast;
   const shieldLayer = scene.layers.find((l) => l.shield), fireLayer = scene.layers.find((l) => l.projectile);
@@ -163,8 +164,9 @@ export async function createBattleStage({ stage, canvas, overlay }) {
       const k = (now - f.t0) / f.ms, [x, y] = toScreen(f.at, f.depth);
       ctx.globalAlpha = k < 0.15 ? k / 0.15 : k > 0.7 ? (1 - k) / 0.3 : 1;
       ctx.font = `700 ${f.size}px "Crimson Pro", Georgia, serif`; ctx.textAlign = 'center';
-      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(10,10,20,.85)'; ctx.strokeText(f.text, x, y - 60 * k);
-      ctx.fillStyle = f.color; ctx.fillText(f.text, x, y - 60 * k);
+      const text = typeof f.text === 'function' ? f.text() : f.text;
+      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(10,10,20,.85)'; ctx.strokeText(text, x, y - 60 * k);
+      ctx.fillStyle = f.color; ctx.fillText(text, x, y - 60 * k);
     }
     ctx.globalAlpha = 1;
   }
@@ -214,8 +216,8 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     S.flashes.push({ who: t, t0: performance.now(), blocked: e.blocked > 0 && e.dealt === 0 });
     if (e.blocked > 0) tween(400, (k) => { S.shieldHit[t] = 1 - k; });
     if (e.dealt > 0) { float(t, '-' + e.dealt, '#ffd27a', 58); flashMage(t); }
-    if (e.blocked > 0) float(t, '挡 ' + e.blocked, '#9fd0ff', 34, 1300, 46);
-    if (e.reflected > 0) { await wait(250 / speed); if (gone()) return; float(who, '反伤 -' + e.reflected, '#9fd0ff', 40); flashMage(who); }
+    if (e.blocked > 0) float(t, () => tr("fx.blocked") + e.blocked, '#9fd0ff', 34, 1300, 46);
+    if (e.reflected > 0) { await wait(250 / speed); if (gone()) return; float(who, () => tr("fx.reflected") + e.reflected, '#9fd0ff', 40); flashMage(who); }
     if (who === 0) setTimeout(() => { if (!gone()) S.redCastT0 = 0; }, Math.max(0, (cast.frames - cast.beats.release) * 1000 / cast.fps - 460) / speed);
   }
 
@@ -225,17 +227,17 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     for (const e of events) {
       if (my !== epoch) return;
       if (e.t === 'shield') {
-        float(e.who, '冰盾 +' + e.defense, '#9fd0ff', 40);
+        float(e.who, () => tr("fx.shield") + e.defense, '#9fd0ff', 40);
         await tween(500 / speed, (k) => { S.shield[e.who] = k; });
       } else if (e.t === 'lightning') {
         const pts = Array.from({ length: 9 }, (_, i) => [(Math.random() - 0.5) * 120, (i + 1) / 9]);
         S.bolts.push({ who: e.who, t0: performance.now(), pts });
-        float(e.who, '先攻 ' + e.initiative, '#e9f3ff', 40);
+        float(e.who, () => tr("fx.initiative") + e.initiative, '#e9f3ff', 40);
         await wait(650 / speed);
       } else if (e.t === 'cast') {
         await castFireball(e, speed); if (my !== epoch) return; onHp(e.hp); await wait(650 / speed);
       } else if (e.t === 'fizzle') {
-        float(e.who, '无法出手', '#c9c9d6', 38); await wait(800 / speed);
+        float(e.who, () => tr("fx.noAction"), '#c9c9d6', 38); await wait(800 / speed);
       } else if (e.t === 'ko') {
         float(e.who, 'K.O.', '#ff8a7a', 70, 1600);
         await tween(600 / speed, (k) => { S.ko[e.who] = k; });
@@ -254,17 +256,17 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   async function runeEvent(e, speed, onImpact) {
     const my = epoch;
     if (e.t === 'attack') {
-      if (e.damage <= 0) { float(e.who, '无效', '#c9c9d6', 38); onImpact(e); await wait(500 / speed); return; }
+      if (e.damage <= 0) { float(e.who, () => tr("fx.noEffect"), '#c9c9d6', 38); onImpact(e); await wait(500 / speed); return; }
       await castFireball(e, speed); if (my !== epoch) return;
       onImpact(e); shieldTo(e.target, e.shield[e.target] > 0 ? 1 : 0); await wait(350 / speed);
     } else if (e.t === 'shield') {
-      float(e.who, '冰盾 +' + e.gain, '#9fd0ff', 40); onImpact(e); await shieldTo(e.who, 1);
+      float(e.who, () => tr("fx.shield") + e.gain, '#9fd0ff', 40); onImpact(e); await shieldTo(e.who, 1);
     } else if (e.t === 'spade') {
-      float(e.who, '黑桃 ×' + e.mult.toFixed(1), '#c3a6ff', 40); onImpact(e); await wait(500 / speed);
+      float(e.who, () => tr("fx.spade") + e.mult.toFixed(1), '#c3a6ff', 40); onImpact(e); await wait(500 / speed);
     } else if (e.t === 'heal') {
       float(e.who, '+' + e.amount, '#7fe08a', 46); sparkle(e.who); onImpact(e); await wait(600 / speed);
     } else if (e.t === 'club') {
-      float(e.target, '星座封印!', '#ff9de0', 40); flashMage(e.target); onImpact(e); await wait(500 / speed);
+      float(e.target, () => tr("fx.sealed"), '#ff9de0', 40); flashMage(e.target); onImpact(e); await wait(500 / speed);
     } else if (e.t === 'ko') {
       float(e.who, 'K.O.', '#ff8a7a', 70, 1600); onImpact(e); await tween(600 / speed, (k) => { S.ko[e.who] = k; });
     }
@@ -289,5 +291,6 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     /** fn(name) plays a sound effect; the stage calls it when a fireball leaves the hand. */
     setSound(fn) { sound = fn; } };
 }
+
 
 
