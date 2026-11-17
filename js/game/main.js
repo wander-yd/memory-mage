@@ -1,3 +1,4 @@
+import { t, mountLanguageSettings, translateElements, onLanguageChange } from '../shared/i18n.js';
 // Rune battle page: lobby, networking, and feeding authoritative state to the UI and the stage.
 // Rules live in js/rune/*, drawing in stage.js and js/rune/ui.js. The Host runs the match; the Guest only sends intents.
 import { createMatch } from '../rune/match.js';
@@ -18,6 +19,7 @@ import { waveSkill, foeHpFor, isBossWave, newRun, scoreClaim, scoreDamage, score
 import { $, esc } from '../shared/util.js';
 import { mountDevTools } from '../shared/devtools.js';
 
+mountLanguageSettings();
 mountScenePicker($('scenePick'));
 mountFullscreen($('fsbox'), $('fsBtn'), { key: false });   // F is a letter players type here
 
@@ -26,7 +28,7 @@ const bgm = createBgm({ src: 'assets/audio/pixel-clash.mp3', volume: 0.4 });
 bgm.onChange((s) => {
   const b = $('musicBtn'), v = $('musicVol');
   b.setAttribute('aria-pressed', String(s.on));
-  b.textContent = s.failed ? '音乐（无法播放）' : s.on ? '音乐' : '音乐 关';
+  b.textContent = t(s.failed ? 'musicFailed' : s.on ? 'music' : 'musicOff');
   b.disabled = s.failed;
   if (document.activeElement !== v) v.value = Math.round(s.volume * 100);
 });
@@ -41,8 +43,12 @@ $('musicVol').addEventListener('input', (e) => { bgm.setVolume(e.target.value / 
 const sfx = createSfx();
 sfx.onChange((s) => {
   const b = $('sfxBtn'), v = $('sfxVol');
-  b.setAttribute('aria-pressed', String(s.on)); b.textContent = s.on ? '音效' : '音效 关';
+  b.setAttribute('aria-pressed', String(s.on)); b.textContent = t(s.on ? 'sfx' : 'sfxOff');
   if (document.activeElement !== v) v.value = Math.round(s.volume * 100);
+});
+onLanguageChange(() => {
+  $('musicBtn').textContent = t(bgm.state.failed ? 'musicFailed' : bgm.state.on ? 'music' : 'musicOff');
+  $('sfxBtn').textContent = t(sfx.state.on ? 'sfx' : 'sfxOff');
 });
 $('sfxBtn').addEventListener('click', () => sfx.toggle());
 mountDevTools($('devBtn'));
@@ -98,6 +104,8 @@ function showScreen(html, mode = 'interaction') {
   gameUi.classList.toggle('gameover', mode === 'gameover');
   gameUi.classList.toggle('idle', mode === 'idle');
   view.innerHTML = html;
+  translateElements(view);
+  view.querySelectorAll('[data-language-picker]').forEach(el => { el.value = document.documentElement.lang; });
   view.scrollTop = 0;
 }
 
@@ -347,7 +355,7 @@ function homeScreen(message = '') {
       <button type="button" class="menu-big" id="goSolo"><b>单人模式</b><span>${save ? `无尽模式进行中 · 第 ${save.wave} 波` : '战役选关 · 无尽模式 · 自由对战'}</span></button>
       <button type="button" class="menu-big" id="goDuo"><b>双人模式</b><span>和朋友联机对战</span></button>
     </div>
-    <div class="menu-foot"><button type="button" id="howTo">规则</button></div>
+    <div class="menu-foot"><button type="button" id="howTo" data-i18n="rules">规则</button><label class="c"><span data-i18n="language">语言</span> <select data-language-picker aria-label="Language / 语言"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label></div>
     ${message ? `<p class="small menu-msg" role="status">${esc(message)}</p>` : ''}</div>`, 'menu');
   menuAt = 'home';
   $('goCampaign').addEventListener('click', () => (all ? soloScreen('campaign') : startCampaign(next, { screen: 'home' })));
@@ -705,3 +713,4 @@ else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
 
 // Test hook, only on localhost: lets automated checks read state and the answers the Host already holds.
 if (isLocalhost && params.has('debug')) window.__rune = { G, sfx, answers: () => (G.match ? G.match.state.board.runes.map((r) => ({ ...r })) : []) };
+
