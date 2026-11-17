@@ -1,3 +1,4 @@
+import { localizedError } from '../shared/i18n.js';
 // Peer-to-peer transport. A "Link" is { send(obj), onMessage(fn), onClose(fn), close() }.
 // Two interchangeable ways to build one:
 //   mode 'peer'  WebRTC through PeerJS (free public signalling broker; game data then flows directly between browsers)
@@ -72,7 +73,7 @@ export function makeClock() {
 // ---------------------------------------------------------------- PeerJS
 function peerHost() {
   return new Promise((resolve, reject) => {
-    if (!window.Peer) { reject(new Error('联机库没有加载（vendor/peerjs）')); return; }
+    if (!window.Peer) { reject(localizedError("net.library")); return; }
     let tries = 0;
     const open = () => {
       const code = makeCode(), peer = new window.Peer(peerId(code));
@@ -89,8 +90,8 @@ function peerHost() {
       });
       peer.on('error', (e) => {
         if (e.type === 'unavailable-id' && ++tries < 6) { try { peer.destroy(); } catch { /* ignore */ } open(); return; }
-        reject(new Error(e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error'
-          ? '连不上联机服务器（PeerJS），请检查网络' : `联机出错：${e.type}`));
+        reject(e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error'
+          ? localizedError('net.server') : localizedError('net.error', { type: e.type }));
       });
     };
     open();
@@ -98,9 +99,9 @@ function peerHost() {
 }
 function peerJoin(code) {
   return new Promise((resolve, reject) => {
-    if (!window.Peer) { reject(new Error('联机库没有加载（vendor/peerjs）')); return; }
-    const peer = new window.Peer(), timer = setTimeout(() => { try { peer.destroy(); } catch { /* ignore */ } reject(new Error('连接超时：房间码不对，或对方网络无法直连')); }, 15000);
-    peer.on('error', (e) => { clearTimeout(timer); reject(new Error(e.type === 'peer-unavailable' ? '找不到这个房间，请检查房间码' : `联机出错：${e.type}`)); });
+    if (!window.Peer) { reject(localizedError("net.library")); return; }
+    const peer = new window.Peer(), timer = setTimeout(() => { try { peer.destroy(); } catch { /* ignore */ } reject(localizedError("net.timeout")); }, 15000);
+    peer.on('error', (e) => { clearTimeout(timer); reject(e.type === 'peer-unavailable' ? localizedError('net.noRoom') : localizedError('net.error', { type: e.type })); });
     peer.on('open', () => {
       const conn = peer.connect(peerId(code), { reliable: true }), link = makeLink(conn);
       conn.on('data', (d) => link._deliver(d)); conn.on('close', () => link._remoteClosed('closed')); conn.on('error', (e) => link._remoteClosed('error:' + (e?.type || 'unknown')));
@@ -130,7 +131,7 @@ function localJoin(code) {
     const bc = new BroadcastChannel(`mmage-local-${code}`), me = uid();
     let hostId = null, link = null;
     const hello = () => bc.postMessage({ k: 'hello', from: me });
-    const timer = setTimeout(() => { clearInterval(retry); bc.close(); reject(new Error('找不到这个房间（需要在同一浏览器的另一个标签页里创建）')); }, 4000);
+    const timer = setTimeout(() => { clearInterval(retry); bc.close(); reject(localizedError("net.noLocalRoom")); }, 4000);
     const retry = setInterval(hello, 400);
     bc.onmessage = ({ data }) => {
       if (data.k === 'welcome' && data.to === me && !hostId) {
@@ -149,3 +150,4 @@ function localJoin(code) {
 export const hostRoom = (mode = 'peer') => (mode === 'local' ? localHost() : peerHost());
 /** Join a room by code. Resolves the Link to the Host. */
 export const joinRoom = (code, mode = 'peer') => (mode === 'local' ? localJoin(code) : peerJoin(code));
+
