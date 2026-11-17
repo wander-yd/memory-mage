@@ -12,10 +12,7 @@
 <link rel="stylesheet" href="css/rune.css">
 </head>
 <body class="duel-page">
-<header class="topbar">
-  <span class="brand" data-i18n="title">Memory Mage · 记忆术士</span>
-  <nav class="tabs" data-i18n-aria="workspace" aria-label="工作区"><a href="./" aria-current="page" data-i18n="battle">对战</a><a href="preview.html" data-i18n="preview">场景预览</a><a href="workshop.html" data-i18n="workshop">像素工坊</a></nav>
-</header>
+
 <main class="duel">
   <div class="fsbox" id="fsbox">
   <div class="stage" id="stage">
@@ -46,6 +43,7 @@
           <label class="c" for="sfxVol"><span data-i18n="sfxVolume">音效音量</span><input type="range" id="sfxVol" min="0" max="100" step="5" style="width:110px"></label>
           <label class="c" for="scenePick"><span data-i18n="scene">场景</span><select id="scenePick" style="width:auto"></select></label>
         </div>
+        <nav class="tabs" data-i18n-aria="workspace" aria-label="工作区"><a href="./" aria-current="page" data-i18n="battle">对战</a><a href="preview.html" data-i18n="preview">场景预览</a><a href="workshop.html" data-i18n="workshop">像素工坊</a></nav>
         <div class="row dev-row"><span class="muted small" data-i18n="developer">开发者</span>
           <button type="button" id="devBtn" data-i18n="developer.show" data-i18n-title="developer.tip" aria-pressed="false" title="在顶部显示场景预览、像素工坊">显示开发工具（场景预览、像素工坊）</button>
         </div>
