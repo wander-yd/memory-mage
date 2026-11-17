@@ -1,3 +1,4 @@
+import { PLAYER_MESSAGES } from './messages.js';
 import { readText, writeText } from './storage.js';
 
 export const LANGUAGE_KEY = 'mmage.language.v1';
@@ -21,6 +22,8 @@ export const MESSAGES = {
     title: 'Memory Mage', workspace: 'Workspace', gameStep: 'Current game step',
   },
 };
+
+for (const lang of Object.keys(MESSAGES)) Object.assign(MESSAGES[lang], PLAYER_MESSAGES[lang]);
 
 export function initialLanguage(saved, languages = []) {
   if (Object.hasOwn(MESSAGES, saved)) return saved;
@@ -47,6 +50,7 @@ export function onLanguageChange(listener) {
 /** Only marked interface text is translated. Rune answers and match state are never touched. */
 export function translateElements(root = document) {
   root.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  root.querySelectorAll('[data-i18n-html]').forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
   root.querySelectorAll('[data-i18n-aria]').forEach((el) => { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
   root.querySelectorAll('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); });
 }
@@ -65,4 +69,11 @@ export function mountLanguageSettings(doc = document) {
   const unsubscribe = onLanguageChange(refresh);
   refresh();
   return () => { unsubscribe(); doc.removeEventListener('change', change); };
+}
+
+/** Error.message is evaluated when shown, rather than frozen in the language used during a request. */
+export function localizedError(key, values = {}) {
+  const error = new Error();
+  Object.defineProperty(error, 'message', { configurable: true, get: () => t(key, values) });
+  return error;
 }
