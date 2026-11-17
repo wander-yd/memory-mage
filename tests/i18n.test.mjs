@@ -36,3 +36,26 @@ test('both pickers update without rebuilding or touching the game surface', () =
   assert.equal(label.textContent,'Menu'); assert.ok(pickers.every(p=>p.value==='en'));
   dispose();
 });
+
+test('every language has matching named parameters and English copy is translated', () => {
+  const parameters = text => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map(m=>m[1]))].sort();
+  for (const key of Object.keys(MESSAGES.en)) {
+    assert.deepEqual(parameters(MESSAGES.en[key]), parameters(MESSAGES['zh-CN'][key]),key);
+    assert.ok(!/\p{Script=Han}/u.test(MESSAGES.en[key]),key);
+  }
+});
+
+test('all referenced static message keys exist', async () => {
+  const {readFile} = await import('node:fs/promises');
+  for (const file of ['game/main.js','game/stage.js','rune/config.js','rune/ui.js','rune/net.js','shared/fullscreen.js','shared/scenes.js']) {
+    const text=await readFile(new URL('../js/'+file,import.meta.url),'utf8');
+    for (const m of text.matchAll(/\b(?:t|tr|localizedError)\(['"]([^'"]+)['"]/g)) assert.ok(Object.hasOwn(MESSAGES.en,m[1]),`${file}: ${m[1]}`);
+  }
+});
+
+test('localized network errors follow later language changes', async () => {
+  const {localizedError}=await import('../js/shared/i18n.js');
+  setLanguage('en');const error=localizedError('net.error',{type:'network'});
+  assert.equal(error.message,'Connection error: network');
+  setLanguage('zh-CN');assert.equal(error.message,'联机出错：network');
+});
