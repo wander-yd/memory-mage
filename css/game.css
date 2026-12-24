@@ -80,6 +80,9 @@ summary{cursor:pointer}
 .lobby{display:flex;flex-direction:column;gap:12px;align-items:center}
 .lobby .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
 .roomcode{font:700 clamp(28px,4cqw,52px)/1 var(--mono);letter-spacing:.3em;color:var(--gold);padding-left:.3em}
+.roomlink{margin:0;font:500 clamp(11px,1.2cqw,15px) var(--mono);overflow-wrap:anywhere;user-select:all}
+.menu-keyboard-note{display:none;margin:0;color:var(--gold)}
+@media (hover:none) and (pointer:coarse){.menu-keyboard-note{display:block}}
 .lobby input{font:600 18px var(--mono);text-transform:uppercase;text-align:center;width:7ch;letter-spacing:.2em}
 .game-ui.battle.compact .duel-panel{pointer-events:auto}
 .game-ui.gameover{inset:71% 4% 2%}            /* the band under the board: the board and its answers stay in view */

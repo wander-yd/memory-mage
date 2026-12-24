@@ -8,6 +8,11 @@ import { localizedError } from '../shared/i18n.js';
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';      // no look-alike characters
 export const makeCode = () => Array.from({ length: 5 }, () => ALPHABET[Math.floor(Math.random() * ALPHABET.length)]).join('');
 export const normalizeCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
+/** The room code in whatever was typed or pasted: the code itself, an invite link, or a message around either. */
+export const parseInvite = (s) => {
+  const text = String(s || '');
+  return normalizeCode(/[?&]room=([A-Za-z0-9]{5})(?![A-Za-z0-9])/.exec(text)?.[1] ?? text);
+};
 const peerId = (code) => `mmage-${code}`;
 
 /** Why a link closed, kept so the end screen can say what happened: 'closed' | 'timeout' | 'error:<type>' | 'send-failed' | 'local'. */
