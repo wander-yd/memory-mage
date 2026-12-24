@@ -123,6 +123,7 @@ const G = { role: null, you: 0, client: newClient(), match: null, link: null, ro
   readyFor: 0, fxBusy: 0, claimSeq: 0, pending: new Map(), panelKey: '', lastSnapAsk: 0, stopTick: null,
   shown: null,                 // what the HUD shows while combat animations are still playing (null = the real state)
   peerVis: 'visible', hiddenSince: null, hiddenLong: false,
+  lobbyReady: null,            // [host, guest] on the ready screen before the first game
   solo: null,                  // single player: { mode: 'campaign' | 'free', level, persona, skill, recorded }
   bot: null };
 let stage = null, stageFailure = null;
@@ -193,6 +194,7 @@ function onRejected(msg) {
 function handle(msg) {
   if (!msg || typeof msg.type !== 'string') return;
   if (msg.type === 'RESET') { resetLocal(); return; }
+  if (msg.type === 'LOBBY') { G.lobbyReady = [!!msg.ready?.[0], !!msg.ready?.[1]]; readyScreen(); return; }
   if (msg.type === 'CLAIM_REJECTED') { onRejected(msg); return; }     // private reply: never part of the shared sequence
   const before = G.client;
   const { client, events } = reduce(G.client, msg);
@@ -681,11 +683,37 @@ function endlessEnd(c) {
 }
 
 // ---------- host session ----------
+// Before the first game both players confirm on this screen, which also teaches the basics: no clock runs until then.
+// The Host owns the state ({ type: 'LOBBY', ready }); the Guest only says { t: 'LOBBY_READY' }.
+function readyScreen() {
+  const mine = G.lobbyReady[G.you], theirs = G.lobbyReady[1 - G.you], mark = (on) => (on ? '✓ ' : '');
+  showScreen(`<div class="lesson ready-screen"><div class="eyebrow">${t('ready.connected')}</div>
+    <h2 class="title">${t(G.you === 0 ? 'ready.youRed' : 'ready.youBlue')}</h2>
+    <ul><li>${t('ready.rule1', { memorize: TIMING.memorizeSeconds, recall: TIMING.recallSeconds })}</li><li>${t('ready.rule2')}</li><li>${t('ready.rule3')}</li></ul>
+    <p class="menu-msg" role="status">${mark(theirs)}${t(theirs ? 'ready.foeReady' : 'ready.foeWaiting')}</p>
+    <div class="row"><button type="button" class="primary" id="readyGo" ${mine ? 'disabled' : ''}>${mark(mine)}${t(mine ? 'ready.done' : 'ready.go')}</button>
+      <button type="button" id="toLobby">${t('menu.return')}</button></div></div>`);
+  refreshView = readyScreen;
+  $('readyGo').addEventListener('click', () => {
+    if (G.role === 'host') lobbyReady(0);
+    else { G.link.send({ t: 'LOBBY_READY' }); G.lobbyReady[1] = true; readyScreen(); }
+  });
+  $('toLobby').addEventListener('click', () => leave());
+  if (!mine) $('readyGo').focus({ preventScroll: true });
+}
+/** Host only: mark a player ready, tell the Guest, and start once both are. */
+function lobbyReady(who) {
+  if (G.match || !G.lobbyReady || G.lobbyReady[who]) return;
+  G.lobbyReady[who] = true;
+  if (G.lobbyReady[0] && G.lobbyReady[1]) { G.lobbyReady = null; beginMatch(); return; }
+  G.link.send({ type: 'LOBBY', ready: G.lobbyReady }); readyScreen();
+}
 function attachGuest(mode) {
   const link = G.link;
   G.stopTick?.(); G.stopTick = null; G.match = null;             // a friend coming back after an ended match starts afresh
   link.onMessage((m, isPing) => {
     if (isPing) { G.peerVis = m.vis || 'visible'; return; }
+    if (m.t === 'LOBBY_READY') { lobbyReady(1); return; }
     if (!G.match) return;
     // The Guest only ever sends intentions. Everything is validated here; nothing it says about results is trusted.
     if (m.t === 'CLAIM_ATTEMPT' && typeof m.claimId === 'string' && typeof m.coordinate === 'string' && typeof m.answer === 'string' && m.claimId.length < 40) {
@@ -701,7 +729,11 @@ function attachGuest(mode) {
     else if (G.client.phase === 'MATCH_END') refreshResult();
     else G.match.disconnect(1, linkLostDetail(reason));
   });
-  setTimeout(() => { if (!link.closed) beginMatch(); }, 300);     // give the Guest a moment to attach its handlers
+  setTimeout(() => {                                             // give the Guest a moment to attach its handlers
+    if (link.closed || G.link !== link) return;
+    resetLocal(); G.lobbyReady = [false, false];
+    link.send({ type: 'LOBBY', ready: G.lobbyReady }); readyScreen();
+  }, 300);
 }
 /** Start a fresh match (first game, or a rematch). Both clients are reset first so sequence numbers start over. */
 function beginMatch() {
