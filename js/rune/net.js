@@ -77,18 +77,33 @@ function peerHost() {
     let tries = 0;
     const open = () => {
       const code = makeCode(), peer = new window.Peer(peerId(code));
-      let guest = null, linkCb = () => {};
-      peer.on('open', () => resolve({
-        code, onLink(fn) { linkCb = fn; },
-        close() { try { peer.destroy(); } catch { /* ignore */ } },
-      }));
+      let guest = null, linkCb = () => {}, statusCb = () => {}, opened = false, closed = false, retry = 0;
+      peer.on('open', () => {
+        retry = 0; statusCb(true);                        // also fires after a reconnect
+        if (opened) return;
+        opened = true;
+        resolve({
+          code, onLink(fn) { linkCb = fn; }, onStatus(fn) { statusCb = fn; },
+          close() { closed = true; try { peer.destroy(); } catch { /* ignore */ } },
+        });
+      });
+      // The matchmaking server forgets the code when this connection drops (sleep, Wi-Fi change), so nobody could join.
+      // Reconnect under the same code; a game already running is not affected either way.
+      peer.on('disconnected', () => {
+        if (!opened || closed) return;
+        statusCb(false);
+        setTimeout(() => { if (!closed && !peer.destroyed && peer.disconnected) peer.reconnect(); }, Math.min(10000, 1000 * 2 ** retry++));
+      });
       peer.on('connection', (conn) => {
-        if (guest && !guest.closed) { conn.on('open', () => conn.close()); return; }       // room is full
+        if (guest && !guest.closed) {                                       // room is full: say so, then hang up
+          conn.on('open', () => { conn.send({ type: 'ROOM_FULL' }); setTimeout(() => conn.close(), 1000); }); return;
+        }
         const link = makeLink(conn); guest = link;
         conn.on('data', (d) => link._deliver(d)); conn.on('close', () => link._remoteClosed('closed')); conn.on('error', (e) => link._remoteClosed('error:' + (e?.type || 'unknown')));
         if (conn.open) linkCb(link); else conn.on('open', () => linkCb(link));
       });
       peer.on('error', (e) => {
+        if (opened) return;                               // 'disconnected' above handles it
         if (e.type === 'unavailable-id' && ++tries < 6) { try { peer.destroy(); } catch { /* ignore */ } open(); return; }
         reject(e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error'
           ? localizedError('net.server') : localizedError('net.error', { type: e.type }));
@@ -116,15 +131,16 @@ function localHost() {
   const code = makeCode(), bc = new BroadcastChannel(`mmage-local-${code}`), me = uid();
   let guestId = null, linkCb = () => {}, link = null;
   bc.onmessage = ({ data }) => {
-    if (data.k === 'hello' && !guestId) {
+    if (data.k === 'hello' && (!guestId || link.closed) && data.from !== guestId) {
       guestId = data.from;
       link = makeLink({ send: (d) => bc.postMessage({ k: 'msg', from: me, to: guestId, data: d }),
         close: () => bc.postMessage({ k: 'bye', from: me, to: guestId }) });
       bc.postMessage({ k: 'welcome', from: me, to: guestId }); linkCb(link);
-    } else if (data.k === 'msg' && data.to === me && data.from === guestId) link._deliver(data.data);
+    } else if (data.k === 'hello' && data.from !== guestId) bc.postMessage({ k: 'full', from: me, to: data.from });
+    else if (data.k === 'msg' && data.to === me && data.from === guestId) link._deliver(data.data);
     else if (data.k === 'bye' && data.to === me && data.from === guestId) link._remoteClosed('closed');
   };
-  return Promise.resolve({ code, onLink(fn) { linkCb = fn; }, close() { bc.close(); } });
+  return Promise.resolve({ code, onLink(fn) { linkCb = fn; }, onStatus() {}, close() { bc.close(); } });
 }
 function localJoin(code) {
   return new Promise((resolve, reject) => {
@@ -139,6 +155,8 @@ function localJoin(code) {
         link = makeLink({ send: (d) => bc.postMessage({ k: 'msg', from: me, to: hostId, data: d }),
           close: () => bc.postMessage({ k: 'bye', from: me, to: hostId }) });
         resolve(link);
+      } else if (data.k === 'full' && data.to === me && !hostId) {
+        clearTimeout(timer); clearInterval(retry); bc.close(); reject(localizedError('room.full'));
       } else if (link && data.k === 'msg' && data.to === me && data.from === hostId) link._deliver(data.data);
       else if (link && data.k === 'bye' && data.to === me && data.from === hostId) link._remoteClosed('closed');
     };
@@ -146,7 +164,8 @@ function localJoin(code) {
   });
 }
 
-/** Create a room. Resolves { code, onLink(fn), close() }; fn receives the Guest's Link. */
+/** Create a room. Resolves { code, onLink(fn), onStatus(fn), close() }: onLink gets each Guest's Link, onStatus gets
+ *  false when the code stops working (matchmaking connection lost, reconnecting) and true when it works again. */
 export const hostRoom = (mode = 'peer') => (mode === 'local' ? localHost() : peerHost());
 /** Join a room by code. Resolves the Link to the Host. */
 export const joinRoom = (code, mode = 'peer') => (mode === 'local' ? localJoin(code) : peerJoin(code));
