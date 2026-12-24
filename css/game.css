@@ -81,8 +81,6 @@ summary{cursor:pointer}
 .lobby .row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
 .roomcode{font:700 clamp(28px,4cqw,52px)/1 var(--mono);letter-spacing:.3em;color:var(--gold);padding-left:.3em}
 .roomlink{margin:0;font:500 clamp(11px,1.2cqw,15px) var(--mono);overflow-wrap:anywhere;user-select:all}
-.menu-keyboard-note{display:none;margin:0;color:var(--gold)}
-@media (hover:none) and (pointer:coarse){.menu-keyboard-note{display:block}}
 .lobby input{font:600 18px var(--mono);text-transform:uppercase;text-align:center;width:7ch;letter-spacing:.2em}
 .game-ui.battle.compact .duel-panel{pointer-events:auto}
 .game-ui.gameover{inset:71% 4% 2%}            /* the band under the board: the board and its answers stay in view */
@@ -181,7 +179,23 @@ summary{cursor:pointer}
   .game-ui.menu:has(.menu-page){padding-top:0}
 }
 /* Menu buttons use the gold theme, and pages sit at a fixed top so switching tabs never makes the panel jump. */
-.game-ui.menu button.primary{background:linear-gradient(180deg,#3a2f22,#2a221a);border-color:var(--gold);color:#ffe0a0}
-.game-ui.menu button.primary:hover{background:linear-gradient(180deg,#46382a,#30271d)}
+.game-ui button.primary{background:linear-gradient(180deg,#3a2f22,#2a221a);border-color:var(--gold);color:#ffe0a0}
+.game-ui button.primary:hover{background:linear-gradient(180deg,#46382a,#30271d)}
 .game-ui.menu button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .game-ui.menu:has(.menu-page){align-items:flex-start;padding-top:2%}
+/* New-player practice: one line and its buttons, in the bar under the board. */
+.practice{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:clamp(8px,1.4cqw,20px)}
+.practice .title{margin:0}
+.practice .row{display:flex;gap:8px}
+.game-ui.battle:has(.practice) .title{font-size:clamp(14px,2cqw,26px)}
+.game-ui .advice{color:var(--gold)}
+.menu-keyboard{display:none;margin:0;color:var(--gold)}
+@media (hover:none) and (pointer:coarse){.menu-keyboard{display:block}}
+label.c span{white-space:nowrap}
+/* Rules: a small table that fits the menu. */
+.rules table{min-width:0;font-size:inherit}
+.rules th,.rules td{padding:5px 8px}
+.rules kbd{font:600 1em var(--mono);color:var(--gold)}
+.rules details ul{margin-top:8px}
+.game-menu-panel [hidden]{display:none}
+.game-ui.gameover .duel-panel{justify-content:center}

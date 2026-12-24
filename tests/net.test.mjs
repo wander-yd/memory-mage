@@ -18,7 +18,7 @@ test('local room: a third player hears it is full, and the seat reopens after th
   guest.close(); await tick(20);
   const back = await joinRoom(room.code, 'local');
   assert.equal(links.length, 2); assert.equal(links[0].closed, true); assert.equal(back.closed, false);
-  room.close(); back.close();
+  back.close(); room.close();
 });
 
 /** A stand-in for PeerJS that lets the test drop the matchmaking connection. */

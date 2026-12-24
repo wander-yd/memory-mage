@@ -84,53 +84,44 @@ export const PERSONAS = {
  *  Easy levels are focused (easy to read); harder ones switch more (harder to predict).
  *  hp = the opponent's starting and maximum health. All are starting points for playtesting.
  *  Every level uses the normal board and timing. lesson = the card shown before the level: a title and lines of plain text
- *  (level 1 explains every rune; the others are a guide to that opponent). */
+ *  (level 1 says how to play; the others are a guide to that opponent). Keep each to three short lines. */
 export const CAMPAIGN = [
-  { persona: 'fire',     memory: 0.35, typeMs: 450, mistake: 0.15, reactMs: 1600, thinkMs: 900, hp: 100, starMs: [350, 550], sealCapMs: 6000,
+  { persona: 'fire',     memory: 0.20, typeMs: 450, mistake: 0.15, reactMs: 3500, thinkMs: 2500, hp: 100, starMs: [350, 550], sealCapMs: 6000,
     style: { focus: 0.80, switch: 0.10, topN: 2 },
     lesson: { get title() { return t("lesson.1.title"); }, get lines() { return [
       t("lesson.1.1"),
       t("lesson.1.2"),
       t("lesson.1.3"),
-      t("lesson.1.4"),
-      t("lesson.1.5"),
-      t("lesson.1.6"),
-      t("lesson.1.7"),
     ]; } } },
   { persona: 'ice',      memory: 0.42, typeMs: 380, mistake: 0.12, reactMs: 1350, thinkMs: 750, hp: 100, starMs: [320, 500], sealCapMs: 5600,
     style: { focus: 0.75, switch: 0.13, topN: 2 },
     lesson: { get title() { return t("lesson.2.title"); }, get lines() { return [
       t("lesson.2.1"),
       t("lesson.2.2"),
-      t("lesson.2.3"),
     ]; } } },
   { persona: 'healer',   memory: 0.50, typeMs: 320, mistake: 0.10, reactMs: 1150, thinkMs: 620, hp: 100, starMs: [290, 450], sealCapMs: 5200,
     style: { focus: 0.65, switch: 0.20, topN: 3 },
     lesson: { get title() { return t("lesson.3.title"); }, get lines() { return [
       t("lesson.3.1"),
       t("lesson.3.2"),
-      t("lesson.3.3"),
     ]; } } },
   { persona: 'thunder',  memory: 0.57, typeMs: 270, mistake: 0.08, reactMs: 1000, thinkMs: 520, hp: 100, starMs: [260, 400], sealCapMs: 4800,
     style: { focus: 0.58, switch: 0.25, topN: 3 },
     lesson: { get title() { return t("lesson.4.title"); }, get lines() { return [
       t("lesson.4.1"),
       t("lesson.4.2"),
-      t("lesson.4.3"),
     ]; } } },
   { persona: 'star',     memory: 0.63, typeMs: 230, mistake: 0.06, reactMs: 850,  thinkMs: 430, hp: 100, starMs: [230, 360], sealCapMs: 4400,
     style: { focus: 0.50, switch: 0.30, topN: 3 },
     lesson: { get title() { return t("lesson.5.title"); }, get lines() { return [
       t("lesson.5.1"),
       t("lesson.5.2"),
-      t("lesson.5.3"),
     ]; } } },
   { persona: 'archmage', memory: 0.72, typeMs: 200, mistake: 0.04, reactMs: 700,  thinkMs: 350, hp: 120, starMs: [200, 320], sealCapMs: 4000,
     style: { focus: 0.45, switch: 0.35, topN: 3 },
     lesson: { get title() { return t("lesson.6.title"); }, get lines() { return [
       t("lesson.6.1"),
       t("lesson.6.2"),
-      t("lesson.6.3"),
     ]; } } },
 ];
 /** Free battle (unlocked after the campaign): any persona, with the skill of one campaign level. */

@@ -158,12 +158,12 @@ function localJoin(code) {
       if (data.k === 'welcome' && data.to === me && !hostId) {
         hostId = data.from; clearTimeout(timer); clearInterval(retry);
         link = makeLink({ send: (d) => bc.postMessage({ k: 'msg', from: me, to: hostId, data: d }),
-          close: () => bc.postMessage({ k: 'bye', from: me, to: hostId }) });
+          close: () => { bc.postMessage({ k: 'bye', from: me, to: hostId }); bc.close(); } });
         resolve(link);
       } else if (data.k === 'full' && data.to === me && !hostId) {
         clearTimeout(timer); clearInterval(retry); bc.close(); reject(localizedError('room.full'));
       } else if (link && data.k === 'msg' && data.to === me && data.from === hostId) link._deliver(data.data);
-      else if (link && data.k === 'bye' && data.to === me && data.from === hostId) link._remoteClosed('closed');
+      else if (link && data.k === 'bye' && data.to === me && data.from === hostId) { bc.close(); link._remoteClosed('closed'); }
     };
     hello();
   });
