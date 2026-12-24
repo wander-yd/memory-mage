@@ -13,6 +13,8 @@ import { createSfx } from '../shared/sfx.js';
 import { mountHud } from '../scene/hud.js';
 import { VITALS, TIMING, SUDDEN_DEATH, PERSONAS, CAMPAIGN, FREE_DIFFICULTY } from '../rune/config.js';
 import { createBot } from '../rune/bot.js';
+import { createPractice } from '../rune/practice.js';
+import { lossAdvice } from '../rune/advice.js';
 import { readJson, writeJson, removeKey, readText, writeText } from '../shared/storage.js';
 import { ENDLESS } from '../rune/config.js';
 import { waveSkill, foeHpFor, isBossWave, newRun, scoreClaim, scoreDamage, scoreMiss, clearWave, cleanRecords, addRun, cleanSave, saveOf } from '../rune/endless.js';
@@ -71,6 +73,7 @@ let focusBeforeMenu = null;
 let refreshView = null;
 function setMenu(open) {
   if (open) focusBeforeMenu = document.activeElement;
+  setPaused(open); refreshMenuInfo();
   menu.hidden = !open;
   menuButton.setAttribute('aria-expanded', String(open));
   gameUi.inert = open;
@@ -124,6 +127,8 @@ const G = { role: null, you: 0, client: newClient(), match: null, link: null, ro
   shown: null,                 // what the HUD shows while combat animations are still playing (null = the real state)
   peerVis: 'visible', hiddenSince: null, hiddenLong: false,
   solo: null,                  // single player: { mode: 'campaign' | 'free', level, persona, skill, recorded }
+  practice: null,              // the new-player practice (js/rune/practice.js), when it is what's being played
+  tally: null,                 // what you did this match, for the advice after a loss
   bot: null };
 let stage = null, stageFailure = null;
 function refreshStageFailure() {
@@ -131,14 +136,25 @@ function refreshStageFailure() {
   if (label && stageFailure) label.textContent = t('scene.failed', { error: stageFailure.message });
 }
 const hud = mountHud($('hud'));
-const nowMs = () => Date.now();
+/** Game time. It stands still while a single-player match is paused, so the match, the bot and every deadline stop together.
+ *  Online play never pauses: both sides share the Host's clock. */
+const pause = { since: null, total: 0 };
+const nowMs = () => (pause.since ?? Date.now()) - pause.total;
+const inMatch = () => !!G.role && !['WAITING', 'MATCH_END'].includes(G.client.phase);
+function setPaused(on) {
+  if (on && G.solo && inMatch()) pause.since ??= Date.now();
+  else if (!on && pause.since != null) { pause.total += Date.now() - pause.since; pause.since = null; }
+  $('stage').classList.toggle('paused', pause.since != null);      // the board is hidden, so pausing is not extra time to memorize
+}
 /** A deadline as local wall-clock time (the Guest converts from the Host's clock). */
 const localTime = (t) => (G.clock ? G.clock.toLocal(t) : t);
 
 const ui = mountRuneUi($('runeLayer'), {
   canAct: () => G.client.phase === 'RECALLING' && !G.client.challenge && menu.hidden,
   isMenuOpen: () => !menu.hidden,
+  now: () => nowMs(),
   onType: submitClaim,
+  onNoCell: () => ui.toast(t('claim.noCell'), 'bad'),
   onStar: (i) => sfx.play('star', { i }),
   onConstellationDone: (id) => {
     const msg = { roundId: G.client.roundId, challengeId: id };
@@ -151,6 +167,7 @@ ui.show(false);
 // ---------- HUD ----------
 function names() {
   const you = G.you;
+  if (G.practice) { hud.setName(0, t('hud.youRed')); hud.setName(1, PERSONAS.fire.name); return; }
   if (G.solo) { hud.setName(0, t('hud.youRed')); hud.setName(1, PERSONAS[G.solo.persona].name); return; }
   hud.setName(0, you === 0 ? t('hud.youRed') : t('hud.foeRed')); hud.setName(1, you === 1 ? t('hud.youBlue') : t('hud.foeBlue'));
 }
@@ -161,9 +178,9 @@ function syncHud() {
   const p = shownPlayers();
   const maxOf = (i) => G.client.combat?.players[i]?.maxHp ?? VITALS.maxHp;   // a boss can have more than the usual 100
   [0, 1].forEach((i) => hud.setHp(i, p ? p[i].hp : maxOf(i), maxOf(i)));
-  hud.setRound(G.client.round ? (G.client.sudden ? t("sudden") : t('round.number', { round: G.client.round })) : t('round.number', { round: 1 }));
+  hud.setRound(G.practice ? t('practice') : G.client.round ? (G.client.sudden ? t("sudden") : t('round.number', { round: G.client.round })) : t('round.number', { round: 1 }));
   names();
-  if (p) ui.setBadges({ players: p }, G.you);
+  ui.setBadges({ players: p || [{}, {}] }, G.you);              // no match: no leftover shield or seal chips
   if (stage && p) stage.setShields(p.map((x) => x.shield));
 }
 const onImpact = (e) => { impactSound(e); if (e.after) { G.shown = e.after; syncHud(); } };
@@ -185,7 +202,7 @@ function onRejected(msg) {
   if (coord) ui.claimResult(coord, false, msg.reason);
   if (msg.reason === 'wrong') sfx.play('wrong');
   if (msg.reason === 'wrong' && G.solo?.mode === 'endless') scoreMiss(G.solo.run);
-  if (msg.reason === 'wrong') hintOnce('wrong', () => t("hint.wrong"));
+  if (msg.reason === 'wrong' && G.tally) G.tally.misses++;
   if (rejectionReasons()[msg.reason]) ui.toast(rejectionReasons()[msg.reason], 'bad');
 }
 
@@ -202,7 +219,9 @@ function handle(msg) {
   if (msg.type === 'CLAIM_ACCEPTED' && msg.who === G.you) {
     const coord = G.pending.get(msg.claimId); G.pending.delete(msg.claimId);
     if (coord) ui.claimResult(coord, true); ui.toast(t("claim.success"), 'good');
+    if (G.tally) { G.tally.claims++; if (msg.runeType === 'word') G.tally.words++; }
   }
+  if (msg.type === 'CLAIM_ACCEPTED' && !G.practice) hintRune(msg);
   for (const e of events) {
     if (!stage) { onImpact(e); continue; }
     G.fxBusy++; stage.queueRune(e, onImpact).then(() => { if (--G.fxBusy === 0) { G.shown = null; syncHud(); } });
@@ -217,10 +236,14 @@ function handle(msg) {
     for (const e of events) if (e.t === 'attack' && e.who === G.you) gain += scoreDamage(run, e.dealt);
     if (gain) ui.setScore(endlessLabel(), run.score, gain);
   }
-  if (before.phase !== client.phase && client.phase === 'MEMORIZING') ui.toast(t("phase.memorizeTip"));
-  if (before.phase !== client.phase && client.phase === 'RECALLING') hintOnce('recall', () => t("hint.recall"));
-  if (!before.challenge && client.challenge) hintOnce('club', () => t("hint.club"));
-  if (before.phase !== client.phase && client.phase === 'RECALLING') ui.toast(client.sudden ? t("sudden.tip", { count: SUDDEN_DEATH.winCount, seconds: SUDDEN_DEATH.idleSeconds }) : t("phase.recallTip"));
+  if (before.phase !== client.phase && !G.practice) {
+    if (client.phase === 'MEMORIZING') ui.toast(t("phase.memorizeTip"));
+    // One message at a time: the first recall explains how to claim, later ones just say go.
+    if (client.phase === 'RECALLING') {
+      if (client.sudden) ui.toast(t("sudden.tip", { count: SUDDEN_DEATH.winCount, seconds: SUDDEN_DEATH.idleSeconds }));
+      else if (!hintOnce('recall', () => t("hint.recall"))) ui.toast(t("phase.recallTip"));
+    }
+  }
   render();
   if (client.phase === 'READY' && G.readyFor !== client.roundId) {
     const roundId = G.readyFor = client.roundId;               // tell the Host we have the board and are ready, right away:
@@ -254,6 +277,7 @@ function render() {
 }
 
 function renderPanel() {
+  if (G.practice) { renderPractice(); return; }
   const c = G.client, key = `${c.phase}:${c.roundId}:${c.endReason}:${c.winner}`;
   if (key === G.panelKey) return;
   G.panelKey = key;
@@ -263,8 +287,7 @@ function renderPanel() {
   else if (c.phase === 'ROUND_END') {
     const s = c.summary || { claimed: [0, 0], unclaimed: 0, reason: '' }, me = G.you;
     showScreen(`<div class="stack center"><div class="eyebrow">${t("round.ended", { round: c.round })} · ${s.reason === 'cleared' ? t("round.cleared") : t("round.timeUp")}</div>
-      <h2 class="title">${t("round.claimSummary", { mine: s.claimed[me], theirs: s.claimed[1-me], unclaimed: s.unclaimed })}</h2>
-      <p class="muted">${t("round.summary", { hp: s.hp[me], foeHp: s.hp[1-me], shield: s.shield[me], foeShield: s.shield[1-me] })}</p></div>`, 'bar');
+      <h2 class="title">${t("round.claimSummary", { mine: s.claimed[me], theirs: s.claimed[1-me], unclaimed: s.unclaimed })}</h2></div>`, 'bar');
   } else if (c.phase === 'MATCH_END' && G.solo?.mode === 'endless') {
     endlessEnd(c);
   } else if (c.phase === 'MATCH_END') {
@@ -278,13 +301,20 @@ function renderPanel() {
     const title = why ? t("end.title") : c.endReason === 'surrender' ? (c.endBy === G.you ? t("end.surrender") : t("end.foeSurrender")) : won ? t("end.win") : c.winner == null ? t("end.draw") : t("end.lose");
     const p = c.combat?.players, me = G.you;
     const stats = p ? `<p class="muted">${t("end.stats", { rounds: c.round, hp: p[me].hp, foeHp: p[1-me].hp, shield: p[me].shield, foeShield: p[1-me].shield })}</p>` : '';
-    showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">${t("end.title")}</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (sd ? `<p class="muted">${sd}</p>` : '') + stats}</div>
+    showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">${t("end.title")}</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (sd ? `<p class="muted">${sd}</p>` : '') + stats + adviceLine(won, c)}</div>
       <div class="row go-actions">${G.solo && soloNext(won) ? `<button type="button" class="primary" id="nextLevel">${t("level.nextButton")}</button>` : ''}${G.role === 'host' && !why ? `<button type="button" ${G.solo && soloNext(won) ? '' : 'class="primary"'} id="rematch">${t("rematch")}</button>` : ''}${G.role === 'guest' && !why ? `<span class="muted">${t("room.waitRematch")}</span>` : ''}
       <button type="button" id="toLobby">${t("menu.return")}</button></div></div>`, 'gameover');
     $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', () => leave());
     $('nextLevel')?.addEventListener('click', () => startCampaign(G.solo.level + 1));
     if (G.solo) recordSolo(won, c);
   }
+}
+
+/** After a lost single-player match: one thing to try next time. */
+function adviceLine(won, c) {
+  if (!G.solo || !G.tally || won || c.winner == null || c.endReason === 'surrender') return '';
+  const a = lossAdvice(G.tally, c.round);
+  return `<p class="advice">${{ few: t("advice.few", { n: a.n }), misses: t("advice.misses"), words: t("advice.words"), combo: t("advice.combo") }[a.id]}</p>`;
 }
 
 /** Countdown shown inside the game. The Host's deadlines are converted to local time on the Guest. */
@@ -356,24 +386,27 @@ function lobby(message = '', to = takeBack() || { screen: 'home' }) {
 function menuFocus() { view.querySelector('[data-autofocus]')?.focus({ preventScroll: true }); }
 function backButton() { return `<button type="button" class="menu-back" id="menuBack" aria-label="${t("menu.backHome")}">${t("menu.back")}</button>`; }
 function mountBack() { $('menuBack')?.addEventListener('click', () => lobby('', { screen: 'home' })); }
-function mountHowTo() { $('howTo')?.addEventListener('click', () => { setMenu(true); const d = menu.querySelector('details'); if (d) d.open = true; }); }
+function mountHowTo() { $('howTo')?.addEventListener('click', () => { setMenu(true); const d = menu.querySelector('details'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }); }
 
 function homeScreen(message = '') {
   const prog = soloProgress(), all = prog.cleared >= CAMPAIGN.length, next = Math.min(prog.cleared, CAMPAIGN.length - 1);
   const save = cleanSave(readJson(ENDLESS_SAVE, null));
-  const campaign = all ? [t("menu.campaignComplete"), t("menu.replayLevels")] : [prog.cleared ? t("menu.continueCampaign") : t("menu.startCampaign"), `${levelTag(next)} · ${PERSONAS[CAMPAIGN[next].persona].name}`];
+  const fresh = !prog.cleared && !readText(PRACTICE_KEY);      // first visit: the big button starts with the practice
+  const campaign = all ? [t("menu.campaignComplete"), t("menu.replayLevels")] : [prog.cleared ? t("menu.continueCampaign") : t("menu.startCampaign"), fresh ? t("menu.practiceFirst") : `${levelTag(next)} · ${PERSONAS[CAMPAIGN[next].persona].name}`];
   showScreen(`<div class="menu-home">
     <div class="menu-brand"><h1>Memory Mage</h1><p>${t("menu.tagline")}</p></div>
+    <p class="menu-keyboard">${t("menu.keyboard")}</p>
     <div class="menu-main">
       <button type="button" class="menu-big primary" id="goCampaign" data-autofocus data-persona="${all ? '' : CAMPAIGN[next].persona}"><b>${campaign[0]}</b><span>${esc(campaign[1])}</span></button>
       <button type="button" class="menu-big" id="goSolo"><b>${t("mode.solo")}</b><span>${save ? t("endless.inProgress", { wave: save.wave }) : t("menu.modeSummary")}</span></button>
       <button type="button" class="menu-big" id="goDuo"><b>${t("mode.multi")}</b><span>${t("menu.playFriend")}</span></button>
     </div>
-    <div class="menu-foot"><button type="button" id="howTo" data-i18n="rules">规则</button><label class="c"><span data-i18n="language">语言</span> <select data-language-picker aria-label="Language / 语言"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label></div>
+    <div class="menu-foot"><button type="button" id="goPractice">${t("practice")}</button><button type="button" id="howTo" data-i18n="rules">规则</button><label class="c"><span data-i18n="language">语言</span> <select data-language-picker aria-label="Language / 语言"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label></div>
     ${message ? `<p class="small menu-msg" role="status">${esc(messageText(message))}</p>` : ''}</div>`, 'menu');
   menuAt = 'home';
   refreshView = () => homeScreen(message);
-  $('goCampaign').addEventListener('click', () => (all ? soloScreen('campaign') : startCampaign(next, { screen: 'home' })));
+  $('goCampaign').addEventListener('click', () => (all ? soloScreen('campaign') : fresh ? startPractice() : startCampaign(next, { screen: 'home' })));
+  $('goPractice').addEventListener('click', () => startPractice());
   $('goSolo').addEventListener('click', () => soloScreen());
   $('goDuo').addEventListener('click', () => duoScreen());
   mountHowTo(); menuFocus();
@@ -390,7 +423,7 @@ function soloScreen(tab = readText(TAB_KEY) || 'campaign', message = '') {
     <div class="menu-body" role="tabpanel">${message ? `<p class="small menu-msg" role="status">${esc(messageText(message))}</p>` : ''}${body}</div></div>`, 'menu');
   menuAt = 'solo';
   refreshView = () => soloScreen(tab, message);
-  mountBack(); mountHowTo();
+  mountBack(); mountHowTo(); $('goPractice')?.addEventListener('click', () => startPractice());
   const tabs = [...view.querySelectorAll('[role=tab]')];
   tabs.forEach((b, i) => {
     b.addEventListener('click', () => soloScreen(b.dataset.tab));
@@ -409,7 +442,6 @@ function duoScreen(message = '') {
   lobbyMessage = message;
   showScreen(`<div class="menu-page">
     <div class="menu-head">${backButton()}<h2 class="title">${t("mode.multi")}</h2><span></span></div>
-    <p class="muted small menu-note">${t("room.instructions")}</p>
     <div class="duo-cards">
       <section class="duo-card"><h3>${t("room.create")}</h3><p class="muted small">${t("room.hostHelp")}</p>
         <button type="button" class="primary" id="mkRoom" data-autofocus>${t("room.create")}</button></section>
@@ -489,7 +521,7 @@ function campaignLobby() {
       <small>${levelTag(i)}${done ? t("level.cleared") : next ? t("level.next") : ''}</small><b>${open ? '' : '🔒 '}${esc(P.name)}</b>
       <span>${open ? esc(P.blurb) : t("level.locked")}</span>${best ? `<em>${t("level.best", { hp: best.hp, rounds: best.rounds })}</em>` : ''}</button>`;
   }).join('');
-  return `<p class="muted small menu-note">${t("level.firstTime")}<button type="button" id="howTo">${t("rules.full")}</button></p>
+  return `<p class="muted small menu-note">${t("level.firstTime")} <button type="button" id="goPractice">${t("practice")}</button> <button type="button" id="howTo">${t("rules.full")}</button></p>
     <div class="levels">${levels}</div>`;
 }
 function freeLobby() {
@@ -533,14 +565,68 @@ function startCampaign(level, back = { screen: 'solo', tab: 'campaign' }, refres
 const HINT_KEY = 'mmage.hints.v1';
 function hintOnce(id, text) {
   const seen = readJson(HINT_KEY, {});
-  if (seen[id]) return;
-  seen[id] = 1; writeJson(HINT_KEY, seen); ui.hint(text);
+  if (seen[id]) return false;
+  seen[id] = 1; writeJson(HINT_KEY, seen); ui.hint(text, HINT_MS); hintUntil = Date.now() + HINT_MS;
+  return true;
+}
+const HINT_MS = 5000;
+let hintUntil = 0;
+const runeHints = { number: () => t("first.number"), D: () => t("first.D"), H: () => t("first.H"), S: () => t("first.S"), C: () => t("first.C") };
+/** What a rune does, said the first time anyone claims one. Waits its turn: never replaces a hint that is still up. */
+function hintRune({ runeType, value }) {
+  const kind = runeType === 'poker' ? value.slice(-1) : runeType;
+  if (runeHints[kind] && Date.now() >= hintUntil) hintOnce(`rune.${kind}`, runeHints[kind]);
+}
+
+// ---------- practice: learn by doing, before level 1 ----------
+const PRACTICE_KEY = 'mmage.practice.v1';                // set once the practice was finished or skipped
+function startPractice() {
+  stopSession();
+  G.role = 'host'; G.you = 0; resetLocal();
+  const practice = createPractice({ emit: handle });
+  G.practice = G.match = practice;
+  practice.start();
+  G.stopTick = steadyInterval(100, () => { if (G.match === practice) practice.tick(nowMs()); });
+}
+function endPractice(next) {
+  writeText(PRACTICE_KEY, '1');
+  stopSession(); resetLocal(); ui.setTarget(null); ui.show(false);
+  if (next === 'level') startCampaign(0, { screen: 'home' }); else lobby('', { screen: 'home' });
+}
+function renderPractice() {
+  const s = G.practice.progress(), phase = G.client.phase, look = phase === 'MEMORIZING';
+  const key = `practice:${s.id}:${phase}:${s.done}`;
+  if (key === G.panelKey || phase === 'WAITING') return;
+  G.panelKey = key;
+  ui.setTarget(phase === 'RECALLING' && !s.waiting ? s.target : null);
+  if (phase === 'MATCH_END') {
+    writeText(PRACTICE_KEY, '1');
+    showScreen(`<div class="go"><div class="go-text"><h2 class="title win">${t("practice.done")}</h2></div>
+      <div class="row go-actions"><button type="button" class="primary" id="practiceGo">${t("practice.start")}</button><button type="button" id="practiceHome">${t("menu.return")}</button></div></div>`, 'gameover');
+    $('practiceGo').addEventListener('click', () => endPractice('level'));
+    $('practiceHome').addEventListener('click', () => endPractice('home'));
+    $('practiceGo').focus({ preventScroll: true });
+    return;
+  }
+  const say = look ? { first: t("practice.first.look"), pick: t("practice.pick.look"), shield: t("practice.shield.look"), finish: t("practice.finish.look") }
+    : { first: t("practice.first.type"), pick: t("practice.pick.type", { done: s.done, goal: s.goal }), shield: t("practice.shield.type"), finish: t("practice.finish.type") };
+  showScreen(`<div class="practice"><h2 class="title">${say[s.id]}</h2><div class="row">
+    ${look ? `<button type="button" class="primary" id="practiceReady">${t("practice.ready")}</button>` : `<button type="button" id="practiceLook">${t("practice.again")}</button>`}
+    <button type="button" id="practiceSkip">${t("practice.skip")}</button></div></div>`, 'bar');
+  $('practiceReady')?.addEventListener('click', () => G.practice?.hide());
+  $('practiceLook')?.addEventListener('click', () => G.practice?.look());
+  $('practiceSkip').addEventListener('click', () => endPractice('level'));
+  if (look) $('practiceReady').focus({ preventScroll: true });
 }
 function refreshMenuInfo() {
-  const solo = G.solo;
+  const solo = G.solo, playing = !!G.role && G.client.phase !== 'WAITING';
+  $('menuInfo').hidden = !playing || !!G.practice;              // nothing to say, restart or leave before a match
+  $('restart').hidden = $('surrender').hidden = !playing || !!G.practice;
+  $('leave').hidden = !playing;
+  $('leave').textContent = t(solo || G.practice ? 'leave.solo' : 'leave');
   if (!solo) { $('menuInfo').textContent = t('menu.multiInfo'); return; }
   const modeName = { campaign: t("mode.campaign"), free: t("mode.free"), endless: t("endless.modeWave", { wave: solo.run?.wave }) }[solo.mode];
-  $('menuInfo').textContent = t("menu.soloInfo", { mode: modeName, name: PERSONAS[solo.persona].name, about: PERSONAS[solo.persona].blurb, warning: solo.mode === "endless" ? t("endless.leaveWarning") : "" });
+  $('menuInfo').textContent = t("menu.soloInfo", { mode: modeName, name: PERSONAS[solo.persona].name, warning: solo.mode === "endless" ? t("endless.leaveWarning") : "" });
 }
 function startSolo(solo) {
   stopSession();
@@ -679,6 +765,7 @@ function beginMatch() {
     } });
   if (G.solo) {
     G.solo.recorded = false;
+    G.tally = { claims: 0, words: 0, misses: 0 };
     G.bot = createBot({ who: 1, persona: G.solo.persona, skill: G.solo.skill, actions: {
       claim: (m, now) => match.claim({ who: 1, ...m }, now),
       ready: (roundId, now) => match.ready(1, roundId, now),
@@ -699,10 +786,11 @@ function resetLocal() {
 }
 
 function stopSession() {
+  setPaused(false);
   G.stopTick?.(); G.stopTick = null;
   try { G.link?.close(); } catch { /* already closed */ }
   try { G.room?.close(); } catch { /* already closed */ }
-  Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0, solo: null, bot: null });
+  Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0, solo: null, bot: null, practice: null, tally: null });
   refreshMenuInfo(); ui.setScore(null);
 }
 /** Leave the match: reload the page (a clean slate) and come back to the menu it was started from. */
