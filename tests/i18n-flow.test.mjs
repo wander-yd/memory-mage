@@ -6,6 +6,8 @@ import * as config from '../js/rune/config.js';
 import { newClient, reduce } from '../js/rune/client.js';
 import { createMatch } from '../js/rune/match.js';
 import { createBot } from '../js/rune/bot.js';
+import { createPractice } from '../js/rune/practice.js';
+import { lossAdvice } from '../js/rune/advice.js';
 import * as endless from '../js/rune/endless.js';
 import { t, setLanguage } from '../js/shared/i18n.js';
 
@@ -29,8 +31,8 @@ function pageFixture() {
     return elements.get(id);
   };
   const doc={activeElement:null,hidden:false,documentElement:{lang:'en'},querySelector:()=>element('tools'),addEventListener(){}};
-  const ui = { render(){uiRenders++}, show(){}, setClock(){},setBadges(){},setScore(){},showConstellation(){},setStill(){},toast(){},hint(){},claimResult(){},setCountdown(){},clearInput(){},setNetWarning(){} };
-  const ctx={ ...config,...endless, console,t,newClient,reduce,createBot,
+  const ui = { render(){uiRenders++}, show(){}, setClock(){},setBadges(){},setScore(){},showConstellation(){},setStill(){},toast(){},hint(){},claimResult(){},setCountdown(){},clearInput(){},setTarget(){},setNetWarning(){} };
+  const ctx={ ...config,...endless, console,t,newClient,reduce,createBot,createPractice,lossAdvice,
     createMatch:options=>{joins++;return createMatch(options)},
     Date:{now:()=>now},Math,URLSearchParams,location:{search:'?debug&fakestage',hostname:'localhost'},window:{addEventListener(){}},document:doc,
     $:element,esc:v=>String(v??''),mountLanguageSettings(){},translateElements(){},onLanguageChange:fn=>listeners.push(fn),
@@ -43,7 +45,7 @@ function pageFixture() {
   };
   setLanguage('en');
   const source=readFileSync(new URL('../js/game/main.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,'');
-  vm.runInNewContext(source+';globalThis.api={G,homeScreen,soloScreen,duoScreen,startCampaign,waveScreen,startSolo,startWave,tickClock,formatLinkDetail};',ctx);
+  vm.runInNewContext(source+';globalThis.api={G,homeScreen,soloScreen,duoScreen,startCampaign,waveScreen,startSolo,startWave,startPractice,setMenu,tickClock,formatLinkDetail};',ctx);
   return {api:ctx.api,storage,element,
     language(lang){setLanguage(lang);doc.documentElement.lang=lang;listeners.forEach(fn=>fn(lang))},
     tick(ms){now+=ms;intervals.forEach(fn=>fn())},
@@ -58,7 +60,7 @@ test('menus, selected solo tab and lesson translate immediately without starting
   p.api.soloScreen('free');assert.match(p.html,/自由对战还没开放/);
   p.language('en');assert.match(p.html,/Free Battle Locked/);
   p.api.startCampaign(0);assert.match(p.html,/How to Play/);
-  p.language('zh-CN');assert.match(p.html,/怎么玩/);assert.match(p.html,/每个字母 2 点/);
+  p.language('zh-CN');assert.match(p.html,/怎么玩/);assert.match(p.html,/打到 0 血就赢/);
   assert.equal(p.joins,0);
 });
 
@@ -91,4 +93,33 @@ test('received disconnect diagnostics render in the local language, with older t
   assert.match(p.api.formatLinkDetail(detail),/No response for 20s/);
   p.language('zh-CN');assert.match(p.api.formatLinkDetail(detail),/20 秒没有任何回应/);
   assert.equal(p.api.formatLinkDetail('older peer message'),'older peer message');
+});
+
+test('opening the menu freezes a single-player match, and closing it carries on with the same time left', () => {
+  const p=pageFixture();p.api.startCampaign(0);p.element('lessonGo').handlers.click();
+  const match=p.api.G.match;p.tick(100);p.tick(5000);assert.equal(match.state.phase,'MEMORIZING');
+  p.tick(5000);p.api.setMenu(true);
+  p.tick(60000);p.tick(60000);
+  assert.equal(match.state.phase,'MEMORIZING','two minutes in the menu cost nothing');
+  p.api.setMenu(false);
+  p.tick(9900);assert.equal(match.state.phase,'MEMORIZING');
+  p.tick(200);assert.equal(match.state.phase,'RECALLING','15 s of memorizing in total');
+});
+
+test('the menu does not freeze an online match', () => {
+  const p=pageFixture();p.api.startCampaign(0);p.element('lessonGo').handlers.click();
+  const match=p.api.G.match;p.tick(100);p.tick(5000);
+  p.api.G.solo=null;p.api.setMenu(true);p.tick(15000);
+  assert.equal(match.state.phase,'RECALLING');
+});
+
+test('a first visit starts with the practice; skipping it leads to level 1 and is remembered', () => {
+  const p=pageFixture();assert.match(p.html,/One-minute practice first/);
+  p.element('goCampaign').handlers.click();
+  assert.match(p.html,/Remember this word/);
+  p.language('zh-CN');assert.match(p.html,/记住这个单词/);
+  p.element('practiceReady').handlers.click();assert.match(p.html,/打出来/);
+  p.element('practiceSkip').handlers.click();
+  assert.match(p.html,/怎么玩/);assert.equal(p.api.G.practice,null);
+  p.api.homeScreen();assert.doesNotMatch(p.html,/先练习一分钟/);
 });

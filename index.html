@@ -34,7 +34,7 @@
     <section class="game-menu-screen" id="gameMenu" role="dialog" aria-modal="true" aria-labelledby="menuTitle" hidden>
       <div class="panel game-menu-panel">
         <div class="spread"><h2 class="title" id="menuTitle" data-i18n="gameMenu">游戏菜单</h2><button type="button" id="menuClose" data-i18n="resume">返回游戏</button></div>
-        <p class="muted small" id="menuInfo">双人联机 · 房主是红法师，客人是蓝法师。计时不会因为打开菜单而暂停。</p>
+        <p class="muted small" id="menuInfo"></p>
         <div class="row">
           <label class="c"><span data-i18n="language">语言</span> <select data-language-picker aria-label="Language / 语言"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label>
           <button type="button" id="restart" data-i18n="restart">重新开始</button>
@@ -52,20 +52,28 @@
   <details class="panel">
     <summary><h2 style="display:inline" data-i18n="rules">规则</h2></summary>
     <div class="rules">
-      <p data-i18n-html="rules.1">比赛开始前先倒数 5 秒。每回合有一块 7×7 的符文板，25 个格子里有符文，其余 24 格是空的。双方看到<b>完全相同</b>的板：先一起<b>记忆 15 秒</b>，然后内容消失，进入<b>回忆 15 秒</b>。</p>
-      <p data-i18n-html="rules.2">回忆时，把鼠标移到有符文的格子上直接打字，<b>不用按 Enter</b>：一打对就认领这个符文，效果<b>立刻</b>生效，对方再也不能认领它。打满长度还不对，输入会清空，这个格子对你锁住 1.5 秒。Backspace 删一个字，Delete 全部清空。</p>
-      <ul>
-        <li data-i18n-html="rules.3"><b>单词</b>：攻击对手，单词越长伤害越高（每个字母 2 点）。</li>
-        <li data-i18n-html="rules.4"><b>数字</b>（0–9 的个位数）：每个获得 4 点护盾。护盾先于生命值挡伤害，会一直保留。</li>
-        <li data-i18n-html="rules.5"><b>♦ 方块</b>：伤害 = 你当前的护盾 × 倍率（2 是 120%，A 是 240%），<b>不消耗</b>护盾。</li>
-        <li data-i18n-html="rules.6"><b>♠ 黑桃</b>：让你的<b>下一次</b>单词攻击乘以 1.2（2）到 2.4（A）。新的黑桃会替换旧的，不叠加。</li>
-        <li data-i18n-html="rules.7"><b>♥ 红心</b>：回复生命，2 回 2 点，J/Q/K/A 回 11/12/13/14 点，不会超过上限。</li>
-        <li data-i18n-html="rules.8"><b>♣ 梅花</b>：给对手一个星座谜题，星星数等于点数（2 颗到 A 的 14 颗）。对手要按编号连好所有星星才能继续认领；没有超时，没解开就一直被封印到本回合回忆结束。</li>
-      </ul>
-      <p data-i18n-html="rules.9"><b>符文分布</b>（每块板固定 25 个）：第 1 回合 单词 13 · 数字 8 · 扑克 4；之后每回合多 1 张扑克，第 5 回合起固定为 单词 11 · 数字 6 · 扑克 8。扑克的四种花色平均分配，点数 2 到 A 机会均等。</p>
-      <p data-i18n-html="rules.10">扑克牌输入「点数 + 花色首字母」，例如 <b>7H</b>、<b>10D</b>、<b>QS</b>、<b>AC</b>，不分大小写。数字必须一位不差。生命值和护盾会保留到下一回合，黑桃加成和星座封印每回合清除。生命值归零的一方输。</p>
-      <p class="muted small" data-i18n-html="rules.11">背景音乐：《Pixel Clash》，用 Suno 生成（免费版，仅限非商业用途）。第一次点击或按键后开始播放，可用右上角「音乐」开关，音量在菜单里调。</p>
-      <p data-i18n-html="rules.12"><b>第 15 回合是突然死亡</b>：回忆不限时间，战斗效果和梅花封印照常；这一回合<b>先认领 13 个</b>符文的人获胜，被打到 0 血直接输；<b>10 秒没有人认领</b>就结算，本回合认领多的人赢，一样多比生命，再一样是平局。</p>
+      <p data-i18n-html="rules.how">先<b>记忆 15 秒</b>，再<b>回忆 15 秒</b>：把鼠标移到格子上直接打字，先打对的人得到符文。对手 0 血就赢。</p>
+      <table>
+        <thead><tr><th data-i18n="rules.col.rune">符文</th><th data-i18n="rules.col.type">输入</th><th data-i18n="rules.col.effect">效果</th></tr></thead>
+        <tbody>
+          <tr><td data-i18n="rules.word">单词</td><td><kbd>MOON</kbd></td><td data-i18n="rules.word.fx">每个字母 2 点伤害</td></tr>
+          <tr><td data-i18n="rules.number">数字</td><td><kbd>7</kbd></td><td data-i18n="rules.number.fx">+4 护盾，先挡伤害</td></tr>
+          <tr><td>♦</td><td><kbd>9D</kbd></td><td data-i18n="rules.D.fx">伤害 = 护盾 × 1.2 到 2.4，不消耗护盾</td></tr>
+          <tr><td>♠</td><td><kbd>8S</kbd></td><td data-i18n="rules.S.fx">下一个单词伤害 × 1.2 到 2.4</td></tr>
+          <tr><td>♥</td><td><kbd>5H</kbd></td><td data-i18n="rules.H.fx">回复 2 到 14 点生命</td></tr>
+          <tr><td>♣</td><td><kbd>6C</kbd></td><td data-i18n="rules.C.fx">封印对手，要连 2 到 14 颗星</td></tr>
+        </tbody>
+      </table>
+      <details><summary data-i18n="rules.more">更多细节</summary>
+        <ul>
+          <li data-i18n="rules.more.1">点数越大越强：2 最弱，A 最强。J、Q、K、A 算 11 到 14。</li>
+          <li data-i18n="rules.more.2">打满长度还不对，这一格对你锁 1.5 秒。Backspace 删一个字，Delete 清空。</li>
+          <li data-i18n="rules.more.3">每块板 7×7，有 25 个符文，双方看到的一样。第 1 回合有 4 张扑克牌，第 5 回合起有 8 张。</li>
+          <li data-i18n="rules.more.4">生命和护盾保留到下一回合；♠ 加成和 ♣ 封印每回合清除。新的 ♠ 会替换旧的。</li>
+          <li data-i18n="rules.more.5">第 15 回合突然死亡：回忆不限时，先抢到 13 个就赢。10 秒没人抢到就结算，先比数量，再比生命。</li>
+          <li data-i18n="rules.more.6">背景音乐：《Pixel Clash》，用 Suno 生成（免费版，仅限非商业用途）。</li>
+        </ul>
+      </details>
     </div>
   </details>
       </div>

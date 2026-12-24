@@ -18,7 +18,7 @@ function face(r) {
 }
 const fontFor = (n) => (n <= 4 ? 27 : n <= 5 ? 23 : n <= 6 ? 20 : n <= 7 ? 17 : n <= 8 ? 15 : 13);   // capitals are wide
 
-export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar = () => {}, isMenuOpen = () => false }) {
+export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar = () => {}, onNoCell = () => {}, isMenuOpen = () => false, now = () => Date.now() }) {
   const cols = GRID.cols, rows = Array.from({ length: GRID.rows }, (_, i) => i + 1);
   root.innerHTML = `
     <div class="rune-clock" aria-live="off"><span class="lab"></span><span class="t"></span></div>
@@ -61,7 +61,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
   }
 
   const S = { sel: null, buf: '', phase: 'WAITING', blocked: false, runes: new Map(), pending: new Set(), hover: null, locks: new Map() };
-  const locked = (coord) => (S.locks.get(coord) || 0) > Date.now();
+  const locked = (coord) => (S.locks.get(coord) || 0) > now();
   const selectable = (coord) => { const r = S.runes.get(coord); return !!r && !r.claimedBy && !S.pending.has(coord); };
 
   function paintCell(coord) {
@@ -97,7 +97,8 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
   /** Typing goes straight to the hovered cell, in capitals. Only this player's screen ever shows it.
    *  Every change is sent to the Host, which claims the rune as soon as the text is right: no Enter needed. */
   document.addEventListener('keydown', (e) => {
-    if (!S.sel || !canAct() || isMenuOpen() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!canAct() || isMenuOpen() || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (!S.sel) { if (!e.repeat && /^[A-Za-z0-9]$/.test(e.key)) onNoCell(); return; }   // typing with the mouse off the board
     const coord = S.sel;
     if (e.key === 'Escape') return;                           // left alone: Esc exits full screen and closes the menu
     e.preventDefault();                                       // also swallows ' and / (quick-find), Space (scroll), Enter
@@ -112,7 +113,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
   }, true);
 
   const sealSince = new Map();                               // `${player}:${club id}` → when the seal badge first appeared
-  const sealSecs = (t0) => `${Math.floor((Date.now() - t0) / 1000)}s`;
+  const sealSecs = (t0) => `${Math.floor((now() - t0) / 1000)}s`;
   setInterval(() => {                                         // keep the seal badges' seconds ticking between redraws
     if (!sealSince.size) return;
     root.querySelectorAll('.chip.cl[data-since] b').forEach((b) => { b.textContent = sealSecs(+b.parentElement.dataset.since); });
@@ -134,9 +135,10 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
       if (ok || reason === 'partial') return;
       const cell = cells.get(coord);
       if (reason === 'wrong') {
-        S.locks.set(coord, Date.now() + WRONG_LOCK_MS);
+        S.locks.set(coord, now() + WRONG_LOCK_MS);
         if (S.sel === coord) S.buf = '';
-        setTimeout(() => paintCell(coord), WRONG_LOCK_MS + 20);
+        const unlock = () => { paintCell(coord); if (locked(coord)) setTimeout(unlock, 100); };   // still locked: the game was paused
+        setTimeout(unlock, WRONG_LOCK_MS + 20);
       }
       paintCell(coord);
       cell.classList.remove('bad'); void cell.offsetWidth; cell.classList.add('bad'); setTimeout(() => cell.classList.remove('bad'), 600);
@@ -162,7 +164,7 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
           // How long this seal has lasted, counted from when this screen first showed it. Nothing is sent for it, so
           // it works the same online and against the computer, and says nothing about how long is left.
           const key = `${i}:${p.club.id}`; live.add(key);
-          if (!sealSince.has(key)) sealSince.set(key, Date.now());
+          if (!sealSince.has(key)) sealSince.set(key, now());
           chips.push(`<span class="chip cl" data-since="${sealSince.get(key)}">${t("badge.seal", { stars: p.club.stars })} · <b>${sealSecs(sealSince.get(key))}</b></span>`);
         }
         $('.rune-badges.' + (i === 0 ? 'a' : 'b')).innerHTML = chips.join('');
@@ -186,6 +188,8 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
       grid.parentElement.hidden = !visible;
       if (!visible) { cs.hidden = true; $('.rune-hint').hidden = true; $('.rune-tip').hidden = true; }   // no leftover help over menus
     },
+    /** Point at the one cell to type in (practice). null points at nothing. */
+    setTarget(coord) { for (const [c, cell] of cells) cell.classList.toggle('target', c === coord); },
     /** New round or match: forget per-cell locks and typing. */
     clearInput() { S.locks.clear(); S.buf = ''; S.sel = null; },
 

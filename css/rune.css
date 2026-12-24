@@ -97,3 +97,10 @@
 .rune-score .gain{position:absolute;right:calc(-8*var(--u));top:0;font:600 calc(22*var(--u))/1 var(--mono);font-style:normal;color:#7fe08a;opacity:0;transform:translateX(100%)}
 .rune-score .gain.pop{animation:scorepop 1s ease-out}
 @keyframes scorepop{0%{opacity:0;transform:translate(100%,4px)}15%{opacity:1}100%{opacity:0;transform:translate(100%,calc(-26*var(--u)))}}
+/* Practice: the one cell to type in. */
+.cell.target::before{content:"";position:absolute;inset:calc(-6*var(--u));z-index:4;border:calc(3*var(--u)) solid #ffe08a;border-radius:calc(14*var(--u));pointer-events:none;animation:rtarget 1s ease-in-out infinite}
+@keyframes rtarget{50%{transform:scale(1.1);opacity:.55}}
+@media (prefers-reduced-motion:reduce){.cell.target::before{animation:none}}
+/* Paused: no reading the board while the clock stands still. */
+.stage.paused .rune-layer{visibility:hidden}
+.stage.paused .cell{pointer-events:none}
