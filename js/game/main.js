@@ -270,7 +270,7 @@ const boardInPlay = () => ['MEMORIZING', 'RECALLING'].includes(G.client.phase);
 function render() {
   const c = G.client;
   ui.render(c); ui.show(!['WAITING', 'READY', 'COUNTDOWN'].includes(c.phase) && !!c.board);   // nothing to peek at before memorizing
-  stage?.setCalm(boardInPlay());   // no parallax or sway while the player is reading or typing on the board
+  stage?.setCalm(boardInPlay());   // no idle sway while the player is reading or typing on the board; the pointer still moves the view
   $('surrender').disabled = !G.role || ['WAITING', 'MATCH_END'].includes(c.phase);
   if (c.phase !== 'COUNTDOWN') ui.setCountdown(null);                 // don't wait for the next clock tick
   ui.showConstellation(c.challenge && c.phase === 'RECALLING' ? c.challenge : null);
