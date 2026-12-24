@@ -55,15 +55,18 @@ test('Duel starts animated, idles automatically, resumes manual movement and ret
   api.setAnim(true);h.tick(3833);assert.equal(h.frames.at(-1).anim,true);
 });
 
-test('Duel camera eases to centre and holds still while the rune board is up, then moves again',async()=>{
+test('Duel camera follows the pointer while the rune board is up, without automatic sway',async()=>{
   const h=harness('duel'); const api=await h.loaded();
-  h.point(100);for(let t=116;t<1000;t+=16)h.tick(t);
-  assert.ok(h.frames.at(-1).off[0]>30,'follows the pointer before the board');
+  const off=()=>h.frames.at(-1).off;
   api.setCalm(true);
-  for(let t=1000;t<4000;t+=16){h.point(t);h.tick(t);}
-  assert.ok(Math.abs(h.frames.at(-1).off[0])<0.5&&Math.abs(h.frames.at(-1).off[1])<0.5,'pointer and sway ignored');
-  api.setCalm(false);h.point(4000);for(let t=4016;t<5000;t+=16)h.tick(t);
-  assert.ok(h.frames.at(-1).off[0]>30,'follows the pointer again');
+  for(let t=1000;t<4000;t+=16)h.tick(t);
+  assert.ok(Math.abs(off()[0])<0.5&&Math.abs(off()[1])<0.5,'no sway before the pointer moves');
+  h.point(4000);for(let t=4016;t<5800;t+=16)h.tick(t);
+  assert.ok(Math.abs(off()[0]-70)<0.5&&Math.abs(off()[1]-28)<0.5,'follows the pointer by the full amount');
+  for(let t=5800;t<9000;t+=16)h.tick(t);
+  assert.ok(Math.abs(off()[0]-70)<0.5&&Math.abs(off()[1]-28)<0.5,'a resting pointer holds the view: no sway');
+  api.setCalm(false);for(let t=9000;t<10000;t+=16)h.tick(t);
+  assert.ok(Math.abs(off()[0])<40,'idle sway returns after the round');
 });
 
 test('Preview loads with animation and sway enabled',async()=>{
