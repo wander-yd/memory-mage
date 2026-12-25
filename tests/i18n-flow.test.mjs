@@ -123,3 +123,22 @@ test('a first visit starts with the practice; skipping it leads to level 1 and i
   assert.match(p.html,/怎么玩/);assert.equal(p.api.G.practice,null);
   p.api.homeScreen();assert.doesNotMatch(p.html,/先练习一分钟/);
 });
+
+test('home: pointing at a mode describes it, clicking opens it, and a locked one only explains itself', () => {
+  const p=pageFixture();
+  p.element('goEndless').handlers.pointerenter();
+  assert.match(p.element('homeNote').textContent,/How many waves/);
+  p.language('zh-CN');assert.match(p.element('homeNote').textContent,/看你能撑过几波/,'the mode on show survives a language change');
+  p.language('en');
+  p.element('goFree').handlers.click();
+  assert.match(p.html,/menu-home/);assert.match(p.element('homeNote').textContent,/Clear all 6 levels/);
+  assert.equal(p.element('homeGo').disabled,true);
+  p.element('goDuo').handlers.click();assert.match(p.html,/Create Room/);
+});
+
+test('home: earlier levels can be chosen once one is cleared', () => {
+  const p=pageFixture();assert.equal(p.element('homeLevels').hidden,true);
+  p.storage.set('mmage.solo.v1',JSON.stringify({cleared:2,best:{}}));p.api.homeScreen();
+  assert.equal(p.element('homeLevels').hidden,false);
+  p.element('homeLevels').handlers.click();assert.match(p.html,/class="levels"/);
+});
