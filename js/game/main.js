@@ -3,7 +3,7 @@ import { t, mountLanguageSettings, translateElements, onLanguageChange } from '.
 // Rules live in js/rune/*, drawing in stage.js and js/rune/ui.js. The Host runs the match; the Guest only sends intents.
 import { createMatch } from '../rune/match.js';
 import { newClient, reduce } from '../rune/client.js';
-import { hostRoom, joinRoom, normalizeCode, withHeartbeat, makeClock, steadyInterval } from '../rune/net.js';
+import { hostRoom, joinRoom, parseInvite, withHeartbeat, makeClock, steadyInterval } from '../rune/net.js';
 import { mountRuneUi } from '../rune/ui.js';
 import { createBattleStage } from './stage.js';
 import { mountScenePicker } from '../shared/scenes.js';
@@ -138,6 +138,7 @@ const G = { role: null, you: 0, client: newClient(), match: null, link: null, ro
   readyFor: 0, fxBusy: 0, claimSeq: 0, pending: new Map(), panelKey: '', lastSnapAsk: 0, stopTick: null,
   shown: null,                 // what the HUD shows while combat animations are still playing (null = the real state)
   peerVis: 'visible', hiddenSince: null, hiddenLong: false,
+  lobbyReady: null,            // [host, guest] on the ready screen before the first game
   solo: null,                  // single player: { mode: 'campaign' | 'free', level, persona, skill, recorded }
   practice: null,              // the new-player practice (js/rune/practice.js), when it is what's being played
   tally: null,                 // what you did this match, for the advice after a loss
@@ -222,6 +223,7 @@ function onRejected(msg) {
 function handle(msg) {
   if (!msg || typeof msg.type !== 'string') return;
   if (msg.type === 'RESET') { resetLocal(); return; }
+  if (msg.type === 'LOBBY') { G.lobbyReady = [!!msg.ready?.[0], !!msg.ready?.[1]]; readyScreen(); return; }
   if (msg.type === 'CLAIM_REJECTED') { onRejected(msg); return; }     // private reply: never part of the shared sequence
   const before = G.client;
   const { client, events } = reduce(G.client, msg);
@@ -314,13 +316,25 @@ function renderPanel() {
     const p = c.combat?.players, me = G.you;
     const stats = p ? `<p class="muted">${t("end.stats", { rounds: c.round, hp: p[me].hp, foeHp: p[1-me].hp, shield: p[me].shield, foeShield: p[1-me].shield })}</p>` : '';
     showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">${t("end.title")}</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (sd ? `<p class="muted">${sd}</p>` : '') + stats + adviceLine(won, c)}</div>
-      <div class="row go-actions">${G.solo && soloNext(won) ? `<button type="button" class="primary" id="nextLevel">${t("level.nextButton")}</button>` : ''}${G.role === 'host' && !why ? `<button type="button" ${G.solo && soloNext(won) ? '' : 'class="primary"'} id="rematch">${t("rematch")}</button>` : ''}${G.role === 'guest' && !why ? `<span class="muted">${t("room.waitRematch")}</span>` : ''}
+      <div class="row go-actions">${G.solo && soloNext(won) ? `<button type="button" class="primary" id="nextLevel">${t("level.nextButton")}</button>` : ''}${G.role === 'host' && !why ? `<button type="button" ${G.solo && soloNext(won) ? '' : 'class="primary"'} id="rematch">${t("rematch")}</button>` : ''}${G.role === 'guest' && !why ? `<span class="muted" id="waitRematch">${t("room.waitRematch")}</span>` : ''}
       <button type="button" id="toLobby">${t("menu.return")}</button></div></div>`, 'gameover');
     $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', () => leave());
+    showPeerGone(c);
     $('nextLevel')?.addEventListener('click', () => startCampaign(G.solo.level + 1));
     if (G.solo) recordSolo(won, c);
   }
 }
+
+/** The other player is gone, so there is nobody to rematch: say so instead of offering or awaiting one.
+ *  The Host's room stays open, and the same code lets the friend back in. */
+function showPeerGone(c) {
+  if (!G.link?.closed) return;
+  $('rematch')?.remove(); $('waitRematch')?.remove();
+  const text = G.role === 'host' ? t('room.stillOpen', { code: G.room?.code }) : c.endReason === 'host-lost' ? '' : t('room.hostLeft');
+  if (text) $('toLobby').insertAdjacentHTML('beforebegin', `<span class="muted" role="status">${esc(text)}</span>`);
+}
+/** The link closed on the result screen: draw it again. */
+function refreshResult() { G.panelKey = ''; renderPanel(); }
 
 /** After a lost single-player match: one thing to try next time. */
 function adviceLine(won, c) {
@@ -481,11 +495,12 @@ function duoScreen(message = '') {
   lobbyMessage = message;
   showScreen(`<div class="menu-page">
     <div class="menu-head">${backButton()}<h2 class="title">${t("mode.multi")}</h2><span></span></div>
+    <p class="menu-keyboard">${t("menu.keyboard")}</p>
     <div class="duo-cards">
       <section class="duo-card"><h3>${t("room.create")}</h3><p class="muted small">${t("room.hostHelp")}</p>
         <button type="button" class="primary" id="mkRoom" data-autofocus>${t("room.create")}</button></section>
       <section class="duo-card"><h3>${t("room.joinTitle")}</h3><p class="muted small">${t("room.joinHelp")}</p>
-        <div class="row"><input id="roomCode" maxlength="5" placeholder="${t("room.code")}" autocomplete="off" spellcheck="false" aria-label="${t("room.code")}"><button type="button" id="joinRoom">${t("room.join")}</button></div></section>
+        <div class="row"><input id="roomCode" placeholder="${t("room.code")}" autocomplete="off" spellcheck="false" aria-label="${t("room.code")}"><button type="button" id="joinRoom">${t("room.join")}</button></div></section>
     </div>
     ${isLocalhost ? `<label class="c muted small menu-note">${t("room.method")} <select id="netMode" style="width:auto"><option value="peer">${t("room.peer")}</option><option value="local">${t("room.local")}</option></select></label>` : ''}
     <p class="small menu-msg" id="lobbyMsg" role="status">${esc(messageText(message))}</p></div>`, 'menu');
@@ -494,6 +509,7 @@ function duoScreen(message = '') {
   mountBack();
   $('mkRoom').addEventListener('click', createRoom);
   $('joinRoom').addEventListener('click', joinByCode);
+  $('roomCode').addEventListener('input', (e) => { if (!e.isComposing) e.target.value = parseInvite(e.target.value); });   // a pasted link or message works too
   $('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinByCode(); });
   menuFocus();
 }
@@ -503,35 +519,68 @@ document.addEventListener('keydown', (e) => {
   e.preventDefault(); lobby('', { screen: 'home' });
 });
 const lobbyMsg = (text) => { lobbyMessage = text; const m = $('lobbyMsg'); if (m) m.textContent = messageText(text); };
-const lobbyBusy = (b) => ['mkRoom', 'joinRoom', 'roomCode', 'netMode', 'menuBack'].forEach((id) => { const x = $(id); if (x) x.disabled = b; });
+const lobbyBusy = (b) => ['mkRoom', 'joinRoom', 'roomCode', 'netMode'].forEach((id) => { const x = $(id); if (x) x.disabled = b; });
 const netMode = () => $('netMode')?.value || 'peer';
 
-function renderRoomWaiting(mode) {
+const inviteLink = () => `${location.origin}${location.pathname}?room=${G.room.code}`;
+/** Keep the room in the Guest's address while connected, so a refresh joins again. Leaving clears it. */
+function setRoomParam(code) {
+  try {
+    const url = new URL(location.href);
+    if ((url.searchParams.get('room') || null) === code) return;
+    if (code) url.searchParams.set('room', code); else url.searchParams.delete('room');
+    history.replaceState(null, '', url);
+  } catch { /* the address is only a convenience */ }
+}
+let attempt = 0;                                    // leaving the screen while connecting (Back, Esc) makes the result stale
+function renderRoomWaiting(mode, note = '') {
     showScreen(`<div class="lobby"><div class="eyebrow">${t("room.created")}</div><div class="roomcode" id="codeShow">${G.room.code}</div>
-      <p class="muted">${t("room.share")}${mode === 'local' ? t("room.localHelp") : ''}</p>
-      <div class="row"><button type="button" id="copyCode">${t("room.copy")}</button><button type="button" id="cancelRoom">${t("cancel")}</button></div></div>`);
-    $('copyCode').addEventListener('click', () => { navigator.clipboard?.writeText(G.room.code).catch(() => {}); ui.toast(t("room.copied")); });
+      <p class="muted">${t("room.shareLink")}${mode === 'local' ? t("room.localHelp") : ''}</p>
+      <p class="small menu-msg" id="roomNote" role="status">${esc(messageText(G.roomLost ? () => t('room.reconnecting') : note))}</p>
+      <p class="roomlink">${esc(inviteLink())}</p>
+      <div class="row"><button type="button" class="primary" id="copyLink">${t("room.copyLink")}</button><button type="button" id="copyCode">${t("room.copy")}</button><button type="button" id="cancelRoom">${t("cancel")}</button></div></div>`);
+    $('copyLink').addEventListener('click', (e) => copyText(e.currentTarget, inviteLink()));
+    $('copyCode').addEventListener('click', (e) => copyText(e.currentTarget, G.room.code));
     $('cancelRoom').addEventListener('click', () => lobby('', { screen: 'duo' }));
-  refreshView = () => renderRoomWaiting(mode);
+  refreshView = () => renderRoomWaiting(mode, note);
+}
+/** Copy, and say on the button itself whether it worked. */
+async function copyText(button, text) {
+  const label = button.textContent;
+  let ok = true;
+  try { await navigator.clipboard.writeText(text); } catch { ok = false; }
+  button.textContent = t(ok ? 'room.copied' : 'room.copyFailed'); button.disabled = true;
+  setTimeout(() => { button.textContent = label; button.disabled = false; }, 1500);
 }
 async function createRoom() {
-  const mode = netMode(); lobbyBusy(true); lobbyMsg(() => t("room.creating"));
+  const mode = netMode(), mine = ++attempt; lobbyBusy(true); lobbyMsg(() => t("room.creating"));
   try {
-    G.room = await hostRoom(mode); G.role = 'host'; G.you = 0;
+    const room = await hostRoom(mode);
+    if (mine !== attempt) { room.close(); return; }
+    G.room = room; G.roomLost = false; G.role = 'host'; G.you = 0;
     renderRoomWaiting(mode);
-    G.room.onLink((link) => { G.link = withHeartbeat(link, { extra: () => ({ hn: nowMs() }) }); attachGuest(); });
-  } catch (err) { lobby(() => err.message, { screen: 'duo' }); }
+    room.onStatus((ok) => { G.roomLost = !ok; if ($('codeShow')) refreshView?.(); });
+    room.onLink((link) => { G.link = withHeartbeat(link, { extra: () => ({ hn: nowMs() }) }); attachGuest(mode); });
+  } catch (err) { if (mine === attempt) lobby(() => err.message, { screen: 'duo' }); }
 }
 async function joinByCode() {
-  const code = normalizeCode($('roomCode').value), mode = netMode();
+  const code = parseInvite($('roomCode').value), mode = netMode();
   if (code.length !== 5) { lobbyMsg(() => t("room.invalid")); return; }
+  const mine = ++attempt;
   lobbyBusy(true); lobbyMsg(() => t("room.connecting"));
   try {
-    const link = await joinRoom(code, mode);
-    G.link = withHeartbeat(link); G.role = 'guest'; G.you = 1; G.clock = makeClock(); G.client = newClient();
-    G.link.onMessage((m, isPing) => { G.clock.observe(m.hn); if (isPing) G.peerVis = m.vis || 'visible'; else handle(m); });
-    G.link.onClose((reason) => {
-      if (G.client.phase === 'MATCH_END') return;
+    const raw = await joinRoom(code, mode);
+    if (mine !== attempt) { raw.close(); return; }
+    const link = G.link = withHeartbeat(raw); setRoomParam(code); G.role = 'guest'; G.you = 1; G.clock = makeClock(); G.client = newClient();
+    link.onMessage((m, isPing) => {
+      if (G.link !== link) return;
+      if (m?.type === 'ROOM_FULL') { lobby(() => t('room.full'), { screen: 'duo' }); return; }
+      G.clock.observe(m.hn); if (isPing) G.peerVis = m.vis || 'visible'; else handle(m);
+    });
+    link.onClose((reason) => {
+      if (G.link !== link) return;                                 // we left on purpose
+      if (G.client.phase === 'MATCH_END') { refreshResult(); return; }
+      if (G.client.phase === 'WAITING') { lobby(() => t('room.hostLeft'), { screen: 'duo' }); return; }
       G.client = { ...G.client, phase: 'MATCH_END', endReason: 'host-lost', endDetail: linkLostDetail(reason), challenge: null }; render();
     });
     const waiting = () => {
@@ -539,8 +588,13 @@ async function joinByCode() {
       refreshView = waiting;
     };
     waiting();
-  } catch (err) { lobby(() => err.message, { screen: 'duo' }); }
+  } catch (err) {
+    if (mine !== attempt) return;
+    lobby(() => err.message, { screen: 'duo' }); $('roomCode').value = code;       // keep it, to fix a typo or try again
+  }
 }
+/** Opened from an invite link: straight to connecting. */
+function joinFromLink(code) { lobby('', { screen: 'duo' }); $('roomCode').value = code; joinByCode(); }
 
 // ---------- single player ----------
 const SOLO_KEY = 'mmage.solo.v1';
@@ -774,10 +828,37 @@ function endlessEnd(c) {
 }
 
 // ---------- host session ----------
-function attachGuest() {
+// Before the first game both players confirm on this screen, which also teaches the basics: no clock runs until then.
+// The Host owns the state ({ type: 'LOBBY', ready }); the Guest only says { t: 'LOBBY_READY' }.
+function readyScreen() {
+  const mine = G.lobbyReady[G.you], theirs = G.lobbyReady[1 - G.you], mark = (on) => (on ? '✓ ' : '');
+  showScreen(`<div class="lesson ready-screen"><div class="eyebrow">${t('ready.connected')}</div>
+    <h2 class="title">${t(G.you === 0 ? 'ready.youRed' : 'ready.youBlue')}</h2>
+    <ul><li>${t('ready.rule1', { memorize: TIMING.memorizeSeconds, recall: TIMING.recallSeconds })}</li><li>${t('ready.rule2')}</li><li>${t('ready.rule3')}</li></ul>
+    <p class="menu-msg" role="status">${mark(theirs)}${t(theirs ? 'ready.foeReady' : 'ready.foeWaiting')}</p>
+    <div class="row"><button type="button" class="primary" id="readyGo" ${mine ? 'disabled' : ''}>${mark(mine)}${t(mine ? 'ready.done' : 'ready.go')}</button>
+      <button type="button" id="toLobby">${t('menu.return')}</button></div></div>`);
+  refreshView = readyScreen;
+  $('readyGo').addEventListener('click', () => {
+    if (G.role === 'host') lobbyReady(0);
+    else { G.link.send({ t: 'LOBBY_READY' }); G.lobbyReady[1] = true; readyScreen(); }
+  });
+  $('toLobby').addEventListener('click', () => leave());
+  if (!mine) $('readyGo').focus({ preventScroll: true });
+}
+/** Host only: mark a player ready, tell the Guest, and start once both are. */
+function lobbyReady(who) {
+  if (G.match || !G.lobbyReady || G.lobbyReady[who]) return;
+  G.lobbyReady[who] = true;
+  if (G.lobbyReady[0] && G.lobbyReady[1]) { G.lobbyReady = null; beginMatch(); return; }
+  G.link.send({ type: 'LOBBY', ready: G.lobbyReady }); readyScreen();
+}
+function attachGuest(mode) {
   const link = G.link;
+  G.stopTick?.(); G.stopTick = null; G.match = null;             // a friend coming back after an ended match starts afresh
   link.onMessage((m, isPing) => {
     if (isPing) { G.peerVis = m.vis || 'visible'; return; }
+    if (m.t === 'LOBBY_READY') { lobbyReady(1); return; }
     if (!G.match) return;
     // The Guest only ever sends intentions. Everything is validated here; nothing it says about results is trusted.
     if (m.t === 'CLAIM_ATTEMPT' && typeof m.claimId === 'string' && typeof m.coordinate === 'string' && typeof m.answer === 'string' && m.claimId.length < 40) {
@@ -787,11 +868,21 @@ function attachGuest() {
     else if (m.t === 'REQUEST_SNAPSHOT') G.match.resync(1);
     else if (m.t === 'SURRENDER') G.match.surrender(1);
   });
-  link.onClose((reason) => { if (G.match) G.match.disconnect(1, linkLostDetail(reason)); });
-  setTimeout(() => { if (!link.closed) beginMatch(); }, 300);     // give the Guest a moment to attach its handlers
+  link.onClose((reason) => {
+    if (G.link !== link) return;                                 // we left on purpose
+    if (!G.match) renderRoomWaiting(mode, () => t('room.guestLeft'));
+    else if (G.client.phase === 'MATCH_END') refreshResult();
+    else G.match.disconnect(1, linkLostDetail(reason));
+  });
+  setTimeout(() => {                                             // give the Guest a moment to attach its handlers
+    if (link.closed || G.link !== link) return;
+    resetLocal(); G.lobbyReady = [false, false];
+    link.send({ type: 'LOBBY', ready: G.lobbyReady }); readyScreen();
+  }, 300);
 }
 /** Start a fresh match (first game, or a rematch). Both clients are reset first so sequence numbers start over. */
 function beginMatch() {
+  if (G.link?.closed) return;                                    // nobody there to play with
   G.link?.send({ type: 'RESET', hn: nowMs() }); resetLocal();   // Host → Guest messages use `type`; Guest → Host intents use `t`
   // Single player: the computer opponent takes the Guest's seat and gets exactly the Guest's messages.
   G.bot = null;
@@ -827,10 +918,12 @@ function resetLocal() {
 
 function stopSession() {
   setPaused(false);
-  G.stopTick?.(); G.stopTick = null;
-  try { G.link?.close(); } catch { /* already closed */ }
-  try { G.room?.close(); } catch { /* already closed */ }
-  Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0, solo: null, bot: null, practice: null, tally: null });
+  G.stopTick?.(); G.stopTick = null; attempt++; setRoomParam(null);
+  const { link, room } = G;
+  G.link = G.room = null;                                        // first, so our own close is not taken for the other player leaving
+  try { link?.close(); } catch { /* already closed */ }
+  try { room?.close(); } catch { /* already closed */ }
+  Object.assign(G, { role: null, you: 0, match: null, link: null, room: null, clock: null, readyFor: 0, solo: null, bot: null, practice: null, tally: null, lobbyReady: null });
   refreshMenuInfo(); ui.setScore(null);
 }
 /** Leave the match: reload the page (a clean slate) and come back to the menu it was started from. */
@@ -838,7 +931,10 @@ function leave(to = originOf()) {
   try { sessionStorage.setItem(BACK_KEY, JSON.stringify(to)); } catch { /* storage blocked: home screen it is */ }
   stopSession(); location.reload();
 }
-window.addEventListener('beforeunload', () => { try { G.link?.close(); } catch { /* leaving anyway */ } });
+window.addEventListener('beforeunload', () => {
+  const link = G.link; G.link = null;                            // first, so closing does not redraw this page (or drop ?room=)
+  try { link?.close(); } catch { /* leaving anyway */ }
+});
 setInterval(tickClock, 100);
 
 $('leave').addEventListener('click', () => leave());
@@ -885,7 +981,7 @@ onLanguageChange(() => {
   if (G.solo?.mode === 'endless') ui.setScore(endlessLabel(), G.solo.run.score);
 });
 
-lobby();
+if (params.get('room')) joinFromLink(parseInvite(params.get('room'))); else lobby();
 /** Test stand-in for the WebGL stage (localhost ?fakestage): each combat event takes 600ms, then lands. */
 function fakeStage() {
   let chain = Promise.resolve();
