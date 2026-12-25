@@ -106,24 +106,10 @@ summary{cursor:pointer}
 .stage.in-menu .stage-tools{top:3%}
 .game-ui.menu{inset:5% 4% 5%}
 .game-ui.menu .duel-panel{width:min(860px,100%);background:#131319ee;border-color:#3b3544;padding:clamp(10px,1.8cqw,22px);font-size:clamp(11px,1.15cqw,15px)}
-.game-ui.menu:has(.menu-home) .duel-panel{width:min(440px,100%);background:#131319d9}
 .game-ui.menu .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 /* Each mage has a colour: card edges, names and the selected state use it. */
 [data-persona=fire]{--pc:#ff7a59}[data-persona=ice]{--pc:#6fb6ff}[data-persona=healer]{--pc:#5fd38d}
 [data-persona=thunder]{--pc:#b896ff}[data-persona=star]{--pc:#f2c94c}[data-persona=archmage]{--pc:#ff6fa8}
-/* Home */
-.menu-home{display:flex;flex-direction:column;gap:clamp(10px,1.6cqw,18px);align-items:stretch;text-align:center}
-.menu-brand h1{margin:0;font:700 clamp(26px,4.4cqw,52px)/1 var(--hud);letter-spacing:.04em;color:var(--gold);text-shadow:0 2px 0 #0008,0 0 24px #d2a85a44}
-.menu-brand p{margin:.4em 0 0;color:var(--muted);letter-spacing:.2em;font-size:clamp(10px,1.1cqw,14px)}
-.menu-main{display:flex;flex-direction:column;gap:clamp(6px,1cqw,10px)}
-.menu-big{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:clamp(8px,1.3cqw,16px) clamp(12px,1.8cqw,22px);border-radius:12px;text-align:left;background:#1d1c26;border:1px solid var(--line)}
-.menu-big b{font-size:clamp(15px,1.9cqw,24px);letter-spacing:.04em}
-.menu-big span{font-size:.9em;color:var(--muted)}
-.menu-big:hover{border-color:var(--gold);background:#24222e}
-.menu-big.primary{background:linear-gradient(180deg,#3a2f22,#251f19);border-color:var(--gold);box-shadow:0 0 18px #d2a85a33}
-.menu-big.primary:hover{background:linear-gradient(180deg,#46382a,#2c241c)}
-.menu-big.primary b{color:#ffe0a0}.menu-big.primary span{color:#e2cfa8}
-.menu-foot{display:flex;justify-content:center;gap:8px}
 .menu-msg{color:var(--gold);margin:0}
 .menu-msg:empty{display:none}
 /* Single / two player pages */

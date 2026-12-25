@@ -23,22 +23,25 @@ import { mountDevTools } from '../shared/devtools.js';
 
 mountLanguageSettings();
 mountScenePicker($('scenePick'));
-mountFullscreen($('fsbox'), $('fsBtn'), { key: false });   // F is a letter players type here
+mountFullscreen($('fsbox'), $('fsBtn'), { key: false, also: $('menuFs') });   // F is a letter players type here
 
 // ---------- background music (starts on the first click or key press; settings are remembered) ----------
 const bgm = createBgm({ src: 'assets/audio/pixel-clash.mp3', volume: 0.4 });
+const musicButtons = [$('musicBtn'), $('menuMusic')];
 bgm.onChange((s) => {
-  const b = $('musicBtn'), v = $('musicVol');
-  b.setAttribute('aria-pressed', String(s.on));
-  b.textContent = t(s.failed ? 'musicFailed' : s.on ? 'music' : 'musicOff');
-  b.disabled = s.failed;
+  const v = $('musicVol');
+  for (const b of musicButtons) {
+    b.setAttribute('aria-pressed', String(s.on));
+    b.textContent = t(s.failed ? 'musicFailed' : s.on ? 'music' : 'musicOff');
+    b.disabled = s.failed;
+  }
   if (document.activeElement !== v) v.value = Math.round(s.volume * 100);
 });
-$('musicBtn').addEventListener('click', () => {
+musicButtons.forEach((b) => b.addEventListener('click', () => {
   // If this very click is what just started the music, don't also switch it off.
   if (bgm.state.on && Date.now() - bgm.state.unlockedAt < 400) return;
   bgm.toggle();
-});
+}));
 $('musicVol').addEventListener('input', (e) => { bgm.setVolume(e.target.value / 100); if (+e.target.value > 0 && !bgm.state.on) bgm.setOn(true); });
 
 // ---------- sound effects (own switch and volume; per-sound tuning comes from the preview page) ----------
@@ -49,7 +52,7 @@ sfx.onChange((s) => {
   if (document.activeElement !== v) v.value = Math.round(s.volume * 100);
 });
 onLanguageChange(() => {
-  $('musicBtn').textContent = t(bgm.state.failed ? 'musicFailed' : bgm.state.on ? 'music' : 'musicOff');
+  musicButtons.forEach((b) => { b.textContent = t(bgm.state.failed ? 'musicFailed' : bgm.state.on ? 'music' : 'musicOff'); });
   $('sfxBtn').textContent = t(sfx.state.on ? 'sfx' : 'sfxOff');
 });
 $('sfxBtn').addEventListener('click', () => sfx.toggle());
@@ -85,6 +88,15 @@ function setMenu(open) {
 }
 menuButton.addEventListener('click', () => setMenu(menu.hidden));
 $('menuClose').addEventListener('click', () => setMenu(false));
+$('menuPractice').addEventListener('click', () => { setMenu(false); startPractice(); });
+/** On the home screen the one corner button opens the settings; music and full screen are in there too. */
+function setAtHome(on) {
+  $('stage').classList.toggle('at-home', on);
+  for (const [el, home, game] of [[menuButton, 'home.settings', 'menu'], [$('menuTitle'), 'home.settings', 'gameMenu'], [$('menuClose'), 'home.close', 'resume']]) {
+    const key = on ? home : game;
+    el.setAttribute('data-i18n', key); el.textContent = t(key);
+  }
+}
 menu.addEventListener('click', (e) => { if (e.target === menu) setMenu(false); });
 document.addEventListener('keydown', (e) => {
   if (menu.hidden) return;
@@ -102,7 +114,7 @@ for (const surface of [gameUi, menu, document.querySelector('.stage-tools')]) { 
 /** mode: 'interaction' (full panel), 'bar' (small clickable bar at the bottom, board stays visible), 'idle' (nothing). */
 function showScreen(html, mode = 'interaction') {
   refreshView = null;
-  menuAt = null;                                   // a menu screen sets this again right after
+  menuAt = null; setAtHome(false);                 // a menu screen sets this again right after
   gameUi.classList.toggle('menu', mode === 'menu');
   gameUi.classList.toggle('battle', mode === 'bar' || mode === 'gameover');
   gameUi.classList.toggle('compact', mode === 'bar' || mode === 'gameover');   // not 'bar': site.css already uses that name
@@ -364,6 +376,7 @@ const BACK_KEY = 'mmage.menu.back', TAB_KEY = 'mmage.menu.tab.v1';
 const soloTabs = () => [['campaign', t("mode.campaign")], ['endless', t("mode.endless")], ['free', t("mode.free")]];
 let lobbyMessage = '';
 const messageText = value => typeof value === 'function' ? value() : value;
+const LOCK_ICON = '<svg class="lock" viewBox="0 0 8 10" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M2 0h4v1h1v3h1v6H0V4h1V1h1zM2 2v2h4V2H5V1H3v1z"/></svg>';
 let menuAt = null;                                  // the menu screen on show (null while playing or on a lesson card)
 const freePick = { persona: 'fire', diff: 1 };
 const levelTag = (i) => (i === CAMPAIGN.length - 1 ? 'BOSS' : t("level.number", { n: i + 1 }));
@@ -388,28 +401,54 @@ function backButton() { return `<button type="button" class="menu-back" id="menu
 function mountBack() { $('menuBack')?.addEventListener('click', () => lobby('', { screen: 'home' })); }
 function mountHowTo() { $('howTo')?.addEventListener('click', () => { setMenu(true); const d = menu.querySelector('details'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }); }
 
-function homeScreen(message = '') {
+/** The home screen's four modes. Each has a name, one line about it, and what choosing it does. How they look is up to css/ui-*.css. */
+function homeModes() {
   const prog = soloProgress(), all = prog.cleared >= CAMPAIGN.length, next = Math.min(prog.cleared, CAMPAIGN.length - 1);
   const save = cleanSave(readJson(ENDLESS_SAVE, null));
-  const fresh = !prog.cleared && !readText(PRACTICE_KEY);      // first visit: the big button starts with the practice
-  const campaign = all ? [t("menu.campaignComplete"), t("menu.replayLevels")] : [prog.cleared ? t("menu.continueCampaign") : t("menu.startCampaign"), fresh ? t("menu.practiceFirst") : `${levelTag(next)} · ${PERSONAS[CAMPAIGN[next].persona].name}`];
+  const fresh = !prog.cleared && !readText(PRACTICE_KEY);      // first visit: the campaign starts with the practice
+  return [
+    { id: 'goCampaign', icon: 'assets/icons/fireball.png', name: t(all ? 'menu.campaignComplete' : prog.cleared ? 'menu.continueCampaign' : 'menu.startCampaign'),
+      note: all ? t('menu.replayLevels') : fresh ? t('menu.practiceFirst') : `${levelTag(next)} · ${PERSONAS[CAMPAIGN[next].persona].name}`,
+      levels: prog.cleared > 0 && !all,
+      go: () => (all ? soloScreen('campaign') : fresh ? startPractice() : startCampaign(next, { screen: 'home' })) },
+    { id: 'goEndless', icon: 'assets/icons/lightning.png', name: t('mode.endless'),
+      note: save ? t('endless.inProgress', { wave: save.wave }) : t('home.endless'), go: () => soloScreen('endless') },
+    { id: 'goFree', icon: 'assets/icons/shield.png', name: t('mode.free'), locked: !freeUnlocked(),
+      note: freeUnlocked() ? t('home.free') : t('free.unlock', { count: CAMPAIGN.length }), go: () => soloScreen('free') },
+    { id: 'goDuo', icon: 'assets/sprites/terrace/blue_front.png', name: t('mode.multi'), note: t('menu.playFriend'), go: () => duoScreen() },
+  ];
+}
+function homeScreen(message = '', shown = 'goCampaign') {
+  const modes = homeModes(), first = modes.find((m) => m.id === shown) || modes[0];
   showScreen(`<div class="menu-home">
-    <div class="menu-brand"><h1>Memory Mage</h1><p>${t("menu.tagline")}</p></div>
-    <p class="menu-keyboard">${t("menu.keyboard")}</p>
-    <div class="menu-main">
-      <button type="button" class="menu-big primary" id="goCampaign" data-autofocus data-persona="${all ? '' : CAMPAIGN[next].persona}"><b>${campaign[0]}</b><span>${esc(campaign[1])}</span></button>
-      <button type="button" class="menu-big" id="goSolo"><b>${t("mode.solo")}</b><span>${save ? t("endless.inProgress", { wave: save.wave }) : t("menu.modeSummary")}</span></button>
-      <button type="button" class="menu-big" id="goDuo"><b>${t("mode.multi")}</b><span>${t("menu.playFriend")}</span></button>
-    </div>
-    <div class="menu-foot"><button type="button" id="goPractice">${t("practice")}</button><button type="button" id="howTo" data-i18n="rules">规则</button><label class="c"><span data-i18n="language">语言</span> <select data-language-picker aria-label="Language / 语言"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label></div>
-    ${message ? `<p class="small menu-msg" role="status">${esc(messageText(message))}</p>` : ''}</div>`, 'menu');
-  menuAt = 'home';
-  refreshView = () => homeScreen(message);
-  $('goCampaign').addEventListener('click', () => (all ? soloScreen('campaign') : fresh ? startPractice() : startCampaign(next, { screen: 'home' })));
-  $('goPractice').addEventListener('click', () => startPractice());
-  $('goSolo').addEventListener('click', () => soloScreen());
-  $('goDuo').addEventListener('click', () => duoScreen());
-  mountHowTo(); menuFocus();
+    <h1 class="home-title">Memory Mage</h1>
+    <div class="home-notes"><p class="menu-keyboard">${t("menu.keyboard")}</p>${message ? `<p class="menu-msg" role="status">${esc(messageText(message))}</p>` : ''}</div>
+    <div class="home-panel">
+      <div class="home-modes">${modes.map((m) => `<button type="button" id="${m.id}" class="home-mode${m.locked ? ' locked' : ''}" ${m.locked ? 'aria-disabled="true"' : ''} aria-describedby="homeNote">${m.locked ? LOCK_ICON : ''}<span>${esc(m.name)}</span></button>`).join('')}</div>
+      <div class="home-page"><img id="homeIcon" alt=""><div class="home-text"><b id="homeName" aria-hidden="true">${esc(first.name)}</b><p id="homeNote">${esc(first.note)}</p></div>
+        <div class="home-go"><button type="button" id="homeGo"></button><button type="button" id="homeLevels">${t('home.levels')}</button></div></div>
+    </div></div>`, 'menu');
+  menuAt = 'home'; setAtHome(true);
+  let current = null;
+  /** Pointing at a mode shows it on the page; clicking it plays it, so nobody needs a second click. */
+  const show = (m) => {
+    current = m;
+    modes.forEach((x) => $(x.id).classList.toggle('on', x === m));
+    $('homeIcon').src = m.icon; $('homeName').textContent = m.name; $('homeNote').textContent = m.note;
+    $('homeGo').textContent = t(m.locked ? 'home.locked' : 'start'); $('homeGo').disabled = !!m.locked;
+    $('homeLevels').hidden = !m.levels;
+  };
+  for (const m of modes) {
+    const b = $(m.id);
+    b.addEventListener('pointerenter', () => show(m));
+    b.addEventListener('focus', () => show(m));
+    b.addEventListener('click', () => { if (m.locked) show(m); else m.go(); });
+  }
+  $('homeGo').addEventListener('click', () => { if (!current.locked) current.go(); });
+  $('homeLevels').addEventListener('click', () => soloScreen('campaign'));
+  show(first);
+  refreshView = () => homeScreen(message, current.id);
+  $(current.id).focus({ preventScroll: true });
 }
 
 function soloScreen(tab = readText(TAB_KEY) || 'campaign', message = '') {
@@ -620,6 +659,7 @@ function renderPractice() {
 }
 function refreshMenuInfo() {
   const solo = G.solo, playing = !!G.role && G.client.phase !== 'WAITING';
+  $('menuPractice').hidden = playing;
   $('menuInfo').hidden = !playing || !!G.practice;              // nothing to say, restart or leave before a match
   $('restart').hidden = $('surrender').hidden = !playing || !!G.practice;
   $('leave').hidden = !playing;

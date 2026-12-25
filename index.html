@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/scene.css">
 <link rel="stylesheet" href="css/game.css">
 <link rel="stylesheet" href="css/rune.css">
+<link rel="stylesheet" href="css/ui-book.css">
 </head>
 <body class="duel-page">
 <header class="topbar">
@@ -18,7 +19,7 @@
 </header>
 <main class="duel">
   <div class="fsbox" id="fsbox">
-  <div class="stage" id="stage">
+  <div class="stage" id="stage" data-ui="book">
     <canvas id="gl" aria-hidden="true"></canvas>
     <canvas id="fx" class="fx" aria-hidden="true"></canvas>
     <div class="hud" id="hud"></div>
@@ -36,14 +37,23 @@
         <div class="spread"><h2 class="title" id="menuTitle" data-i18n="gameMenu">游戏菜单</h2><button type="button" id="menuClose" data-i18n="resume">返回游戏</button></div>
         <p class="muted small" id="menuInfo"></p>
         <div class="row">
-          <label class="c"><span data-i18n="language">语言</span> <select data-language-picker aria-label="Language / 语言"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label>
           <button type="button" id="restart" data-i18n="restart">重新开始</button>
           <button type="button" id="surrender" data-i18n="surrender" disabled>投降</button>
           <button type="button" id="leave" data-i18n="leave">离开房间</button>
+          <button type="button" id="menuPractice" data-i18n="practice">练习</button>
+          <button type="button" id="menuFs">全屏</button>
           <button type="button" id="animBtn" data-i18n="animation" aria-pressed="true">场景动画</button>
+        </div>
+        <div class="row">
+          <button type="button" id="menuMusic" aria-pressed="true" data-i18n-title="music.toggle" title="背景音乐开关">音乐</button>
           <label class="c" for="musicVol"><span data-i18n="musicVolume">音乐音量</span><input type="range" id="musicVol" min="0" max="100" step="5" style="width:110px"></label>
+        </div>
+        <div class="row">
           <button type="button" id="sfxBtn" aria-pressed="true">音效</button>
           <label class="c" for="sfxVol"><span data-i18n="sfxVolume">音效音量</span><input type="range" id="sfxVol" min="0" max="100" step="5" style="width:110px"></label>
+        </div>
+        <div class="row">
+          <label class="c"><span data-i18n="language">语言</span> <select data-language-picker aria-label="Language / 语言"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label>
           <label class="c" for="scenePick"><span data-i18n="scene">场景</span><select id="scenePick" style="width:auto"></select></label>
         </div>
         <div class="row dev-row"><span class="muted small" data-i18n="developer">开发者</span>
