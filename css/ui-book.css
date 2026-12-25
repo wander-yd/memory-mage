@@ -94,6 +94,7 @@
 [data-ui=book] .lvl .lock{width:calc(17*var(--m))}
 [data-ui=book] .lvl.locked{color:var(--ink2)}
 [data-ui=book] .book-screen :is(.lvl,.pick).on,[data-ui=book] .book-screen .lvl.on .check{background:var(--red);color:var(--cream)}
+[data-ui=book] .book-screen :is(.lvl,.pick).on img{filter:drop-shadow(1px 0 var(--cream)) drop-shadow(-1px 0 var(--cream)) drop-shadow(0 1px var(--cream)) drop-shadow(0 -1px var(--cream))}   /* a light rim: the boss is as dark as the selected row */
 [data-ui=book] .book-screen :is(.lvl,.pick):not(.on):hover{background:var(--paper2)}
 [data-ui=book] .picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(10*var(--m))}
 [data-ui=book] .pick{height:calc(154*var(--m));padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(8*var(--m));font-size:calc(27*var(--m))}

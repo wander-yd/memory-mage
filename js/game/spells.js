@@ -19,6 +19,9 @@ export function moveFrame(act, now) {
   return { cell: row * MOVES.cols + Math.min(i, count - 1), done: i >= count && !act.hold };
 }
 
+/** Which form a boss shows: 2 from half health down, and it stays there until its health is full again (a new match). */
+export const bossForm = (form, hp, max) => (hp == null || hp >= max ? 1 : hp > 0 && hp <= max / 2 ? 2 : form);
+
 // ---------- drawing with square pixels ----------
 export function dot(c, D, [x, y], size, color) { c.fillStyle = color; c.fillRect(Math.round(x / D - size / 2), Math.round(y / D - size / 2), size, size); }
 function line(c, D, a, b, size, color) {
@@ -131,9 +134,9 @@ export const SPELLS = {
   archmage: {
     colors: VIOLET, pose: 'guard', light: [0.7, 0.55, 1],
     async fly(x) {
-      const mid = add(x.hand, 44, 13), three = [SPARKS.fire[2], SPARKS.blue[1], GREEN[1]];
+      const mid = add(x.hand, 70, 50), three = [SPARKS.fire[2], SPARKS.blue[1], GREEN[1]];
       x.show(1150, (c, D, k, t) => {                             // a circle opens behind the mage and three lights join at the staff
-        const r = 125 * Math.min(1, k * 6) * (k > 0.9 ? (1 - k) * 10 : 1), on = (a, q) => [mid[0] + Math.cos(a) * q, mid[1] + Math.sin(a) * q];
+        const r = 108 * Math.min(1, k * 6) * (k > 0.9 ? (1 - k) * 10 : 1), on = (a, q) => [mid[0] + Math.cos(a) * q, mid[1] + Math.sin(a) * q];
         ring(c, D, mid, r, VIOLET[1]); ring(c, D, mid, r * 0.82, VIOLET[2], 1);
         for (let i = 0; i < 6; i++) { const a = t / 900 + i * TURN / 6; line(c, D, on(a, r * 0.8), on(a + TURN / 3, r * 0.8), 1, VIOLET[1]); dot(c, D, on(-a, r), 5, VIOLET[0]); }
         if (t < 450) three.forEach((color, i) => { const a = t / 160 + i * TURN / 3, q = 80 * (1 - t / 450); dot(c, D, [x.from[0] + Math.cos(a) * q, x.from[1] + Math.sin(a) * q], 8, color); });

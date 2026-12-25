@@ -49,17 +49,12 @@
       456,
       646
     ],
-    "moves": { "sheet": "assets/sprites/terrace/moves_red.png", "rect": [158.5, 128, 700, 546], "tip": [71, 29] },
+    "moves": { "sheet": "assets/sprites/terrace/moves_red.png", "rect": [207.5, 198, 602, 476], "tip": [71, 29] },
     "clips": {
       "idle": {
-        "sheet": "assets/sprites/terrace/red_back.png",
+        "sheet": "assets/sprites/terrace/still_red.png",
         "pixel": true,
-        "rect": [
-          270.5,
-          254,
-          371,
-          392
-        ],
+        "rect": [207.5, 198, 602, 476],
         "cols": 1,
         "rows": 1,
         "frames": 1,
@@ -67,14 +62,9 @@
         "loop": true
       },
       "cast": {
-        "sheet": "assets/sprites/terrace/red_back.png",
+        "sheet": "assets/sprites/terrace/still_red.png",
         "pixel": true,
-        "rect": [
-          270.5,
-          254,
-          371,
-          392
-        ],
+        "rect": [207.5, 198, 602, 476],
         "cols": 1,
         "rows": 1,
         "frames": 24,

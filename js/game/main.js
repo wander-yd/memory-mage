@@ -7,6 +7,7 @@ import { hostRoom, joinRoom, parseInvite, withHeartbeat, makeClock, steadyInterv
 import { mountRuneUi } from '../rune/ui.js';
 import { createBattleStage } from './stage.js';
 import { createJuice, SPARKS } from './juice.js';
+import { bossForm } from './spells.js';
 import { mountScenePicker } from '../shared/scenes.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
 import { createBgm } from '../shared/bgm.js';
@@ -147,7 +148,7 @@ const G = { role: null, you: 0, client: newClient(), match: null, link: null, ro
 let stage = null, stageFailure = null;
 /** Sparks, page turns and the like. Off with the scene animation switch, and for anyone whose device asks for less motion. */
 const juice = createJuice($('stage'), { wanted: () => $('animBtn').getAttribute('aria-pressed') !== 'false' });
-const staffOf = (who) => stage?.handAt?.(who) || [[510, 291], [1061, 226]][who];
+const staffOf = (who) => stage?.handAt?.(who) || [[495, 324], [1042, 158]][who];
 function refreshStageFailure() {
   const label = $('stage').querySelector('.fail');
   if (label && stageFailure) label.textContent = t('scene.failed', { error: stageFailure.message });
@@ -194,12 +195,16 @@ function names() {
   if (G.solo) { hud.setName(0, t('hud.youRed')); hud.setName(1, PERSONAS[G.solo.persona].name); return; }
   hud.setName(0, you === 0 ? t('hud.youRed') : t('hud.foeRed')); hud.setName(1, you === 1 ? t('hud.youBlue') : t('hud.foeBlue'));
 }
-/** The opponent in the scene wears the same colours as on the menu pages. */
-let foeShown = null;
-function syncFoe() {
+/** The opponent in the scene is the one on the menu pages. The boss changes at half health. */
+let foeShown = null, foeForm = 1;
+const foeArt = (id) => ({ still: `assets/sprites/terrace/still_${id}.png`, sheet: `assets/sprites/terrace/moves_${id}.png` });
+function syncFoe(hp, max) {
   const foe = G.solo ? G.solo.persona : G.practice ? 'fire' : null;      // a friend is the scene's own blue mage
-  if (!stage || foe === foeShown) return;
-  foeShown = foe; stage.setFoe(foe ? { still: mageArt(foe), sheet: `assets/sprites/terrace/moves_${foe}.png`, spell: foe } : {});
+  if (!stage) return;
+  const form = foe === 'archmage' ? bossForm(foe === foeShown ? foeForm : 1, hp, max) : 1;
+  if (foe !== foeShown || form < foeForm) stage.setFoe(foe ? { ...foeArt(foe), spell: foe, next: foe === 'archmage' ? foeArt('archmage2') : null } : {});
+  if (form === 2 && (foe !== foeShown || foeForm === 1)) stage.secondForm();
+  foeShown = foe; foeForm = form;
 }
 /** HP, Shield and buff chips follow the animations: they change when a spell lands, never before.
  *  G.shown holds that on-screen state while animations are queued; once they finish it is dropped and the real state shows. */
@@ -209,7 +214,7 @@ function syncHud() {
   const maxOf = (i) => G.client.combat?.players[i]?.maxHp ?? VITALS.maxHp;   // a boss can have more than the usual 100
   [0, 1].forEach((i) => hud.setHp(i, p ? p[i].hp : maxOf(i), maxOf(i)));
   hud.setRound(G.practice ? t('practice') : G.client.round ? (G.client.sudden ? t("sudden") : t('round.number', { round: G.client.round })) : t('round.number', { round: 1 }));
-  names(); syncFoe(); stage?.setYou?.(G.you);
+  names(); syncFoe(p?.[1].hp, maxOf(1)); stage?.setYou?.(G.you);
   ui.setBadges({ players: p || [{}, {}] }, G.you);              // no match: no leftover shield or seal chips
   if (stage && p) stage.setShields(p.map((x) => x.shield));
 }
@@ -515,10 +520,10 @@ function soloScreen(tab, message = '', level) {
 function duoScreen(message = '') {
   lobbyMessage = message;
   bookScreen({ title: t('mode.multi'), note: message, keyboard: true,
-    left: mageLeaf({ art: mageArt('fire'), name: t('room.create'), text: `<p>${t('room.hostHelp')}</p>`,
+    left: mageLeaf({ art: mageArt('red'), name: t('room.create'), text: `<p>${t('room.hostHelp')}</p>`,
       middle: isLocalhost ? `<label class="net-mode">${t('room.method')} <select id="netMode"><option value="peer">${t('room.peer')}</option><option value="local">${t('room.local')}</option></select></label>` : '',
       foot: `<button type="button" class="tag big" id="mkRoom">${t('room.create')}</button>` }),
-    right: mageLeaf({ art: mageArt('ice'), name: t('room.joinTitle'), text: `<p>${t('room.joinHelp')}</p>`,
+    right: mageLeaf({ art: mageArt('blue'), name: t('room.joinTitle'), text: `<p>${t('room.joinHelp')}</p>`,
       middle: `<input id="roomCode" class="code-slots" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${t('room.code')}">`,
       foot: `<button type="button" class="tag big" id="joinRoom">${t('room.join')}</button>` }) });
   menuAt = 'duo';
@@ -553,10 +558,10 @@ let attempt = 0;                                    // leaving the screen while 
 function renderRoomWaiting(mode, note = '') {
   bookScreen({ title: t('room.created'), back: t('cancel'), backId: 'cancelRoom',
     note: G.roomLost ? t('room.reconnecting') : messageText(note) || (mode === 'local' ? t('room.localHelp') : ''),
-    left: mageLeaf({ art: mageArt('fire'), name: t('you'), text: `<p>${t('room.shareLink')}</p>`,
+    left: mageLeaf({ art: mageArt('red'), name: t('you'), text: `<p>${t('room.shareLink')}</p>`,
       middle: `<div class="code-slots" id="codeShow">${G.room.code}</div>`,
       foot: `<button type="button" class="tag big" id="copyLink">${t('room.copyLink')}</button>` }),
-    right: mageLeaf({ art: mageArt('ice'), cls: 'absent', name: t('room.friend'), text: `<p>${t('room.friendWaiting')}</p>`,
+    right: mageLeaf({ art: mageArt('blue'), cls: 'absent', name: t('room.friend'), text: `<p>${t('room.friendWaiting')}</p>`,
       foot: `<button type="button" class="plain" id="copyCode">${t('room.copy')}</button>` }) });
   $('copyLink').addEventListener('click', (e) => copyText(e.currentTarget, inviteLink()));
   $('copyCode').addEventListener('click', (e) => copyText(e.currentTarget, G.room.code));
@@ -861,10 +866,10 @@ function readyScreen() {
   const mine = G.lobbyReady[G.you], theirs = G.lobbyReady[1 - G.you];
   const status = (on, yes, no) => `<em class="${on ? 'yes' : ''}">${t(on ? yes : no)}</em>`;
   bookScreen({ title: t('ready.connected'), back: t('ready.leave'), backId: 'toLobby',
-    left: mageLeaf({ art: mageArt(G.you === 0 ? 'fire' : 'ice'), name: t(G.you === 0 ? 'ready.youRed' : 'ready.youBlue'),
+    left: mageLeaf({ art: mageArt(G.you === 0 ? 'red' : 'blue'), name: t(G.you === 0 ? 'ready.youRed' : 'ready.youBlue'),
       text: `<p>${t('ready.rule1', { memorize: TIMING.memorizeSeconds })}</p><p>${t('ready.rule2')}</p>`,
       foot: mine ? status(true, 'ready.done') : `<button type="button" class="tag big" id="readyGo">${t('ready.go')}</button>` }),
-    right: mageLeaf({ art: mageArt(G.you === 0 ? 'ice' : 'fire'), name: t('room.friend'), text: `<p>${t('ready.rule3')}</p>`,
+    right: mageLeaf({ art: mageArt(G.you === 0 ? 'blue' : 'red'), name: t('room.friend'), text: `<p>${t('ready.rule3')}</p>`,
       foot: status(theirs, 'ready.foeReady', 'ready.foeWaiting') }) });
   refreshView = readyScreen;
   $('readyGo')?.addEventListener('click', () => {
@@ -1014,7 +1019,7 @@ if (params.get('room')) joinFromLink(parseInvite(params.get('room'))); else lobb
 function fakeStage() {
   let chain = Promise.resolve();
   return { queueRune(e, onImpact) { chain = chain.then(() => new Promise((r) => setTimeout(() => { onImpact(e); r(); }, 600))); return chain; },
-    setShields() {}, setAnim() {}, setCalm() {}, setFoe() {}, reset() { chain = Promise.resolve(); } };
+    setShields() {}, setAnim() {}, setCalm() {}, setFoe() {}, secondForm() {}, reset() { chain = Promise.resolve(); } };
 }
 if (isLocalhost && params.has('fakestage')) stage = fakeStage();
 else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx'), juice })

@@ -10,6 +10,7 @@ import { clamp, lerp, ease, wait } from '../shared/util.js';
 import { SPARKS } from './juice.js';
 import { SPELLS, MOVES, GREEN, moveFrame, shieldRing, blockRing, healing } from './spells.js';
 
+const RAGE = ['#ffd0c0', '#ff3b3b', '#7a1024'];               // the boss's second form
 const DUST = ['#8a7a94', '#5a4c68', '#40344a'];
 
 export async function createBattleStage({ stage, canvas, overlay, juice = null }) {
@@ -28,7 +29,7 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
   const tex = await loadSceneTextures(R, scene, scene.layers, actor);
 
   const foeLayer = scene.layers.find((l) => l.mage === 1 && l.sprite), foeTex = foeLayer?.tex;   // only the sprite scene can recolour its opponent
-  let foeAsk = 0;
+  let foeAsk = 0, second = null, wantSecond = false;           // second: the boss's other form, ready before it is needed
   // The mages' moves: one sheet each, fetched after the scene is up. Until then, and whenever nothing should move, the still sprites do.
   const moves = [actor.moves, foeLayer?.moves], movesTex = [null, null];
   const loadMoves = (who, url) => R.loadTexture(url, true).catch(() => null);
@@ -265,9 +266,9 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
   let epoch = 0;
   const tween = (ms, fn) => new Promise((res) => {
     const t0 = performance.now(), my = epoch;
-    (function step(now) {
+    (function step(now) {                                        // a frame's time can be a little before t0, so k starts at 0
       if (my !== epoch) { res(); return; }
-      const k = Math.min(1, (now - t0) / ms); fn(k); if (k < 1) requestAnimationFrame(step); else res();
+      const k = Math.max(0, Math.min(1, (now - t0) / ms)); fn(k); if (k < 1) requestAnimationFrame(step); else res();
     })(t0);
   });
   const float = (who, text, color, size = 46, ms = 1300, dy = 0) =>
@@ -446,17 +447,32 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
   function newRound() { epoch++; S.shield = [0, 0]; S.shieldHit = [0, 0]; S.charge = [0, 0]; S.ball = null; S.redCastT0 = 0; S.push = [[0, 0], [0, 0]]; S.shake = 0; S.act = [null, null]; S.frozen = [false, false]; }
   function reset() { newRound(); juice?.clear(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; S.sparks = []; S.gone = null; runeChain = Promise.resolve(); backlog = 0; }
   let sound = () => {};
+  /** Swap the opponent's pictures for the second form, inside a flash when things may move. */
+  function change() {
+    const swap = () => { foeLayer.tex = second.tex; if (second.sheetTex) movesTex[1] = second.sheetTex; };
+    if (!lively()) { swap(); return; }
+    const mine = foeAsk, my = epoch, at = front(M[1].chest, M[1].depth);
+    juice.behind.burst(at, { n: 40, colors: RAGE, speed: 420, up: 80, ms: 900 }); tween(420, (k) => { S.shake = 0.7 * (1 - k); });
+    tween(420, (k) => { S.hit[1] = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65; });
+    setTimeout(() => { if (mine === foeAsk) swap(); if (my !== epoch) S.hit[1] = 0; }, 150);
+  }
   return { play, newRound, reset, queueRune, setShields, setAnim(v) { S.anim = v; }, setCalm(v) { S.calm = !!v; },
-    /** Dress the opponent: still = another drawing of the same size, sheet = its moves, spell = a name in SPELLS.
-     *  Nothing given = the scene's own mage, who throws fireballs. */
-    setFoe({ still = null, sheet = null, spell: name = null } = {}) {
-      spell = name;
+    /** Dress the opponent: still = another drawing of the same size, sheet = its moves, spell = a name in SPELLS,
+     *  next = { still, sheet } it changes into later (see secondForm). Nothing given = the scene's own mage, who throws fireballs. */
+    setFoe({ still = null, sheet = null, spell: name = null, next = null } = {}) {
+      spell = name; second = null; wantSecond = false;
       if (!foeLayer) return;
       const mine = ++foeAsk, own = foeLayer.moves?.sheet;
-      if (own) loadMoves(1, sheet || own).then((t) => { if (mine === foeAsk) movesTex[1] = t; });
-      if (!still) { foeLayer.tex = foeTex; return; }
-      R.loadTexture(still, true).then((t) => { if (mine === foeAsk) foeLayer.tex = t; }).catch(() => {});   // keep the current colours
+      if (own) loadMoves(1, sheet || own).then((t) => { if (mine === foeAsk && !wantSecond) movesTex[1] = t; });
+      if (!still) foeLayer.tex = foeTex;
+      else R.loadTexture(still, true).then((t) => { if (mine === foeAsk && !wantSecond) foeLayer.tex = t; }).catch(() => {});   // keep the current colours
+      if (next) Promise.all([R.loadTexture(next.still, true), loadMoves(1, next.sheet)]).then(([tex, sheetTex]) => {
+        if (mine !== foeAsk) return;
+        second = { tex, sheetTex }; if (wantSecond) change();
+      }).catch(() => {});
     },
+    /** The opponent changes into the form given as next. Looks only. */
+    secondForm() { if (wantSecond || !foeLayer) return; wantSecond = true; if (second) change(); },
     /** Which mage is this player's own (0 red, 1 blue). */
     setYou(who) { S.you = who; },
     /** Where a mage's staff is on screen, in juice units. */
