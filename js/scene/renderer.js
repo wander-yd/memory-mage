@@ -26,6 +26,7 @@ uniform float depthConst, useDep, zoom, alphaMul, time, anim;
 uniform vec2 off;
 uniform float spr, sprF; uniform vec4 sprRect; uniform vec2 sprGrid;
 uniform float bobPx, bobMid;
+uniform vec4 flapBox; uniform float flapPx;
 uniform float isStage, wBaked, wLive, wShield, lightMul, floorTop; uniform vec2 lpos; uniform vec3 lcol;
 uniform float burst; uniform vec2 burstAt;
 uniform vec2 shiftPx, pivot; uniform float scl, flip, whiten;
@@ -52,6 +53,7 @@ void main(){
   vec2 p0 = pivot + (ps - shiftPx - pivot)/scl; // undo this layer's move / scale / mirror
   if(flip > 0.5){ p0.x = 2.0*pivot.x - p0.x; }
   if(bobPx > 0.0 && p0.y < bobMid){ p0.y -= bobPx; }
+  if(flapPx != 0.0 && p0.x > flapBox.x && p0.y > flapBox.y && p0.x < flapBox.z && p0.y < flapBox.w){ p0.x += flapPx; }
   float heat = 0.0;
   if(anim > 0.5){${rising}
     p0.x += heat*heatK*(sin(time*8.0+p0.y*0.23)*1.6 + sin(time*13.0+p0.y*0.51)*0.7);
@@ -97,7 +99,7 @@ void main(){
 }
 
 const UNIFORMS = ['tex', 'dep', 'la', 'lb', 'depthConst', 'useDep', 'zoom', 'alphaMul', 'time', 'anim', 'off',
-  'spr', 'sprF', 'sprRect', 'sprGrid', 'bobPx', 'bobMid', 'isStage', 'wBaked', 'wLive', 'wShield', 'lightMul',
+  'spr', 'sprF', 'sprRect', 'sprGrid', 'bobPx', 'bobMid', 'flapBox', 'flapPx', 'isStage', 'wBaked', 'wLive', 'wShield', 'lightMul',
   'floorTop', 'lpos', 'lcol', 'burst', 'burstAt', 'shiftPx', 'pivot', 'scl', 'flip', 'whiten', 'margU', 'addMode', 'tint', 'flick', 'heatK', 'fogAmt', 'fogDep', 'fogCol', 'mSat', 'rimK', 'rimPx', 'rimDir', 'rimCol', 'shadeK', 'artSize'];
 
 export function createRenderer(canvas, scene) {
@@ -166,6 +168,7 @@ export function createRenderer(canvas, scene) {
       gl.uniform1f(U.fogAmt, c.fog || 0); gl.uniform1f(U.fogDep, c.dep && c.fog ? 1 : 0);
       gl.uniform1f(U.scl, c.scale || 1); gl.uniform1f(U.flip, c.flip ? 1 : 0); gl.uniform1f(U.whiten, c.whiten || 0);
       gl.uniform1f(U.bobPx, c.bob ? c.bob.px : 0); gl.uniform1f(U.bobMid, c.bob ? c.bob.mid : 0);
+      gl.uniform4fv(U.flapBox, c.flap ? c.flap.box : [0, 0, 0, 0]); gl.uniform1f(U.flapPx, c.flap ? c.flap.px : 0);
       gl.uniform1f(U.spr, c.sprite ? 1 : 0);
       if (c.sprite) {
         gl.uniform4f(U.sprRect, ...c.sprite.rect);

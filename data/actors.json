@@ -63,7 +63,9 @@
         "rows": 1,
         "frames": 1,
         "fps": 12,
-        "loop": true
+        "loop": true,
+        "breathe": { "px": 7, "mid": 480, "ms": 780 },
+        "flap": { "box": [255, 475, 450, 620], "px": 7, "ms": 520 }
       },
       "cast": {
         "sheet": "assets/sprites/terrace/red_back.png",

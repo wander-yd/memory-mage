@@ -35,7 +35,7 @@ function pageFixture() {
   const ctx={ ...config,...endless, console,t,newClient,reduce,createBot,createPractice,lossAdvice,
     createMatch:options=>{joins++;return createMatch(options)},
     Date:{now:()=>now},Math,URLSearchParams,location:{search:'?debug&fakestage',hostname:'localhost'},window:{addEventListener(){}},document:doc,
-    $:element,esc:v=>String(v??''),mountLanguageSettings(){},translateElements(){},onLanguageChange:fn=>listeners.push(fn),
+    createJuice:()=>({lively:()=>false,refresh(){},snap:()=>null,turn(){},burst(){},fly(){},at:()=>[0,0]}),SPARKS:{},$:element,esc:v=>String(v??''),mountLanguageSettings(){},translateElements(){},onLanguageChange:fn=>listeners.push(fn),
     mountFullscreen(){},mountScenePicker(){},mountDevTools(){},mountHud:()=>({setHp(){},setName(){},setRound(){}}),mountRuneUi:()=>ui,
     createBgm:()=>({onChange(){},toggle(){},state:{on:true},setVolume(){}}),createSfx:()=>({onChange(){},toggle(){},state:{on:true},setVolume(){},play(){}}),
     readText:k=>storage.get(k)??null,writeText:(k,v)=>storage.set(k,v),readJson:(k,f)=>storage.has(k)?JSON.parse(storage.get(k)):f,

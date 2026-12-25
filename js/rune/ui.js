@@ -19,9 +19,11 @@ function face(r) {
 /** Text size by answer length. A look can use --len (the length) to set its own. */
 const fontFor = (n) => (n <= 4 ? 27 : n <= 5 ? 23 : n <= 6 ? 20 : n <= 7 ? 17 : n <= 8 ? 15 : 13);   // capitals are wide
 
-export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar = () => {}, onNoCell = () => {}, isMenuOpen = () => false, now = () => Date.now() }) {
+export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar = () => {}, onNoCell = () => {}, isMenuOpen = () => false, now = () => Date.now(),
+  lively = () => false, onKey = () => {}, onClaimed = () => {} }) {
   const cols = GRID.cols, rows = Array.from({ length: GRID.rows }, (_, i) => i + 1);
   root.innerHTML = `
+    <div class="rune-edge" aria-hidden="true"></div>
     <div class="rune-clock" aria-live="off"><span class="lab"></span><span class="t"></span></div>
     <div class="rune-badges a"></div><div class="rune-badges b"></div>
     <div class="rune-score" hidden><span class="lab"></span><b></b><i class="gain"></i></div>
@@ -64,6 +66,30 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
   const S = { sel: null, buf: '', phase: 'WAITING', blocked: false, runes: new Map(), pending: new Set(), hover: null, locks: new Map() };
   const locked = (coord) => (S.locks.get(coord) || 0) > now();
   const selectable = (coord) => { const r = S.runes.get(coord); return !!r && !r.claimedBy && !S.pending.has(coord); };
+
+  // ---------- movement (only when lively) ----------
+  const spot = (coord) => [cols.indexOf(coord[0]), +coord.slice(1) - 1];
+  const move = (node, frames, ms, more = {}) => { if (lively()) node.animate?.(frames, { duration: ms, easing: 'ease-out', fill: 'backwards', ...more }); };
+  /** Runes light up from the middle outwards. The wave is short: it takes no real time away from memorizing. */
+  function lightUp(coord) {
+    const [x, y] = spot(coord), rune = cells.get(coord).querySelector('.rune'), delay = Math.hypot(x - 3, y - 3) * 40;
+    move(rune, [{ transform: 'scale(0)', filter: 'brightness(2.2)' }, { transform: 'scale(1.18)', filter: 'brightness(1.8)', offset: 0.6 }, { transform: 'none', filter: 'none' }], 240, { delay });
+  }
+  /** Tiles turn over, row after row. The new side is already in the page; the old one is gone at once, so nothing can be peeked at. */
+  function flip(coord) {
+    const [x, y] = spot(coord), cell = cells.get(coord), delay = (x + y) * 22;
+    move(cell.querySelector('.rune'), [{ transform: 'none' }, { transform: 'translateY(-10%) scaleX(0)', offset: 0.45 }, { transform: 'none' }], 210, { delay });
+    if (S.sel !== coord) move(cell.querySelector('.txt'), [{ opacity: 0 }, { opacity: 0, offset: 0.45 }, { opacity: 1, offset: 0.46 }, { opacity: 1 }], 210, { delay });
+  }
+  /** A claimed rune is stamped down and pushes its neighbours. */
+  function stamp(coord) {
+    const [x, y] = spot(coord);
+    move(cells.get(coord).querySelector('.rune'), [{ transform: 'scale(1.45)', filter: 'brightness(3)' }, { transform: 'scale(.92)', filter: 'brightness(1.4)', offset: 0.55 }, { transform: 'none', filter: 'none' }], 210);
+    for (const [other, cell] of cells) {
+      const [ox, oy] = spot(other), dx = ox - x, dy = oy - y;
+      if ((dx || dy) && Math.abs(dx) < 2 && Math.abs(dy) < 2) move(cell.querySelector('.rune'), [{ transform: 'none' }, { transform: `translate(${dx * 5}%,${dy * 9}%)`, offset: 0.3 }, { transform: 'none' }], 220, { delay: 70 });
+    }
+  }
 
   function paintCell(coord) {
     const cell = cells.get(coord), r = S.runes.get(coord), txt = cell.querySelector('.txt');
@@ -109,7 +135,9 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
     else if (e.key === 'Delete') next = '';
     else if (e.key.length === 1 && /[A-Za-z0-9]/.test(e.key) && S.buf.length < 12) next = S.buf + e.key.toUpperCase();
     if (next === S.buf) return;
+    const grew = next.length > S.buf.length;
     S.buf = next; paintCell(coord);
+    if (grew) { move(cells.get(coord).querySelector('.txt'), [{ transform: 'scale(1.22)' }, { transform: 'none' }], 110); onKey(cells.get(coord)); }
     if (next && e.key !== 'Backspace' && e.key !== 'Delete') onType(coord, next);   // only growing text can become right
   }, true);
 
@@ -123,11 +151,19 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
   const api = {
     /** Redraw the board from the client's authoritative view. */
     render(c) {
+      const before = S.phase, owner = new Map([...S.runes].map(([k, r]) => [k, r.claimedBy]));
       S.phase = c.phase; S.blocked = !!c.challenge;
       S.runes = new Map((c.board?.runes || []).map((r) => [r.coordinate, r]));
       grid.parentElement.classList.toggle('recall', c.phase === 'RECALLING' && !c.challenge);
       grid.parentElement.classList.toggle('blocked', !!c.challenge);
       for (const coord of cells.keys()) paintCell(coord);
+      for (const [coord, r] of S.runes) {
+        if (before !== c.phase) {
+          if (c.phase === 'MEMORIZING') lightUp(coord);
+          else if (!r.claimedBy && (c.phase === 'RECALLING' || (before === 'RECALLING' && r.value !== undefined))) flip(coord);
+        }
+        if (before === 'RECALLING' && r.claimedBy && owner.has(coord) && !owner.get(coord)) { stamp(coord); onClaimed(cells.get(coord), r.claimedBy === 'player1' ? 0 : 1); }
+      }
       if (S.sel && (!canAct() || !selectable(S.sel))) select(null);
       if (!S.sel && S.hover && canAct()) select(S.hover);
     },
@@ -150,7 +186,13 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
     setCountdown(n) { const c = $('.rune-count'); c.hidden = n == null; if (n != null) c.querySelector('b').textContent = n; },
     setClock(label, seconds, low) {
       clock.hidden = seconds == null; if (seconds == null) return;
-      clock.querySelector('.lab').textContent = label; clock.querySelector('.t').textContent = typeof seconds === 'number' ? seconds + 's' : seconds; clock.classList.toggle('low', !!low);
+      const time = clock.querySelector('.t'), text = typeof seconds === 'number' ? seconds + 's' : seconds;
+      if (low && time.textContent !== text) {                 // the last seconds beat
+        move(time, [{ transform: 'scale(1.5)' }, { transform: 'scale(.94)', offset: 0.45 }, { transform: 'none' }], 240);
+        const a = Math.max(0.2, 0.62 - seconds * 0.08);
+        if (S.phase === 'RECALLING') move($('.rune-edge'), [{ opacity: a }, { opacity: a * 0.35, offset: 0.9 }, { opacity: 0 }], 1000);
+      }
+      clock.querySelector('.lab').textContent = label; time.textContent = text; clock.classList.toggle('low', !!low);
     },
     toast(text, kind = '') {
       const t = el(`<div class="tt ${kind}"></div>`); t.textContent = text; toastEl.replaceChildren(t); setTimeout(() => t.remove(), 1700);

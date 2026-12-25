@@ -6,6 +6,7 @@ import { newClient, reduce } from '../rune/client.js';
 import { hostRoom, joinRoom, parseInvite, withHeartbeat, makeClock, steadyInterval } from '../rune/net.js';
 import { mountRuneUi } from '../rune/ui.js';
 import { createBattleStage } from './stage.js';
+import { createJuice, SPARKS } from './juice.js';
 import { mountScenePicker } from '../shared/scenes.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
 import { createBgm } from '../shared/bgm.js';
@@ -144,6 +145,9 @@ const G = { role: null, you: 0, client: newClient(), match: null, link: null, ro
   tally: null,                 // what you did this match, for the advice after a loss
   bot: null };
 let stage = null, stageFailure = null;
+/** Sparks, page turns and the like. Off with the scene animation switch, and for anyone whose device asks for less motion. */
+const juice = createJuice($('stage'), { wanted: () => $('animBtn').getAttribute('aria-pressed') !== 'false' });
+const staffOf = (who) => stage?.handAt?.(who) || [[510, 291], [1061, 226]][who];
 function refreshStageFailure() {
   const label = $('stage').querySelector('.fail');
   if (label && stageFailure) label.textContent = t('scene.failed', { error: stageFailure.message });
@@ -166,6 +170,12 @@ const ui = mountRuneUi($('runeLayer'), {
   canAct: () => G.client.phase === 'RECALLING' && !G.client.challenge && menu.hidden,
   isMenuOpen: () => !menu.hidden,
   now: () => nowMs(),
+  lively: () => juice.lively(),
+  onKey: (cell) => juice.burst(juice.at(cell), { n: 3, speed: 110, ms: 260 }),
+  onClaimed: (cell, who) => {                                  // the rune's power goes to whoever took it
+    const from = juice.at(cell), colors = who === 0 ? SPARKS.fire : SPARKS.blue;
+    juice.burst(from, { n: 20, colors, speed: 320 }); juice.fly(from, staffOf(who), { colors });
+  },
   onType: submitClaim,
   onNoCell: () => ui.toast(t('claim.noCell'), 'bad'),
   onStar: (i) => sfx.play('star', { i }),
@@ -199,11 +209,17 @@ function syncHud() {
   const maxOf = (i) => G.client.combat?.players[i]?.maxHp ?? VITALS.maxHp;   // a boss can have more than the usual 100
   [0, 1].forEach((i) => hud.setHp(i, p ? p[i].hp : maxOf(i), maxOf(i)));
   hud.setRound(G.practice ? t('practice') : G.client.round ? (G.client.sudden ? t("sudden") : t('round.number', { round: G.client.round })) : t('round.number', { round: 1 }));
-  names(); syncFoe();
+  names(); syncFoe(); stage?.setYou?.(G.you);
   ui.setBadges({ players: p || [{}, {}] }, G.you);              // no match: no leftover shield or seal chips
   if (stage && p) stage.setShields(p.map((x) => x.shield));
 }
-const onImpact = (e) => { impactSound(e); if (e.after) { G.shown = e.after; syncHud(); } };
+const onImpact = (e) => {
+  impactSound(e);
+  if (!e.after) return;
+  const before = shownPlayers();
+  if (juice.lively()) e.after.forEach((p, i) => { if (before && p.hp < before[i].hp) hud.jolt(i); });
+  G.shown = e.after; syncHud();
+};
 
 // ---------- claims ----------
 function submitClaim(coordinate, answer) {
@@ -302,6 +318,7 @@ function renderPanel() {
   const c = G.client, key = `${c.phase}:${c.roundId}:${c.endReason}:${c.winner}`;
   if (key === G.panelKey) return;
   G.panelKey = key;
+  gameUi.classList.toggle('late', c.phase === 'MATCH_END' && G.fxBusy > 0);   // the last spell lands before the result unrolls
   if (c.phase === 'COUNTDOWN') showScreen('', 'idle');
   else if (c.phase === 'READY') showScreen(`<div class="stack center"><div class="eyebrow">${t("round.number", { round: c.round })}${c.sudden ? t("sudden.suffix") : ''}</div><h2 class="title">${c.sudden ? t("sudden.ready", { count: SUDDEN_DEATH.winCount }) : t("phase.ready")}</h2></div>`, 'bar');
   else if (c.phase === 'MEMORIZING' || c.phase === 'RECALLING') showScreen('', 'idle');
@@ -419,12 +436,15 @@ function lobby(message = '', to = takeBack() || { screen: 'home' }) {
   else if (to.screen === 'duo') duoScreen(message);
   else homeScreen(message);
 }
+let relabelling = false;                            // a language change redraws the same page: nothing to turn
 /** A menu page: a heading, an open book with a left and a right page, and one line under it. How it looks is up to css/ui-*.css. */
 function bookScreen({ title, left, right, note = '', back = t('back'), backId = 'menuBack', keyboard = false }) {
+  const old = juice.snap(view);
   showScreen(`<div class="book-screen">
     <div class="book-head"><button type="button" class="tag" id="${backId}">${back}</button><h2 class="book-title">${title}</h2></div>
     <div class="book"><section class="leaf">${left}</section><section class="leaf">${right}</section></div>
     <div class="book-notes">${keyboard ? `<p class="menu-keyboard">${t('menu.keyboard')}</p>` : ''}<p id="bookNote" role="status">${esc(messageText(note))}</p></div></div>`, 'menu');
+  if (old && old.title !== title && !relabelling) queueMicrotask(() => juice.turn(view, old));   // once the caller has filled the pages in
   setAtHome(true);
 }
 /** One mage on a page: picture (or a list of them), name, whatever goes under it, and the button at the bottom.
@@ -610,7 +630,8 @@ function campaignScreen(level, message = '') {
     right: mageLeaf({ id: 'lvl', art: mageArt(CAMPAIGN[0].persona), name: '', text: '<div id="lvlText"></div>', foot: '<button type="button" class="tag big" id="lessonGo"></button>' }) });
   menuAt = 'solo';
   let current = 0;
-  const show = (i) => {
+  const show = (i, turn = true) => {
+    const old = turn && i !== current ? juice.snap(view) : null;
     current = i;
     const lv = CAMPAIGN[i], best = prog.best[i], ready = open(i);
     CAMPAIGN.forEach((_, n) => { $('lvl' + n).classList.toggle('on', n === i); $('lvl' + n).setAttribute('aria-pressed', String(n === i)); });
@@ -618,11 +639,12 @@ function campaignScreen(level, message = '') {
     $('lvlName').textContent = PERSONAS[lv.persona].name;
     $('lvlText').innerHTML = ready ? `${lv.lesson.title ? `<em>${esc(lv.lesson.title)}</em>` : ''}${lv.lesson.lines.map((x) => `<p>${esc(x)}</p>`).join('')}${best ? `<em>${t('level.best', { hp: best.hp, rounds: best.rounds })}</em>` : ''}` : `<p>${t('level.locked')}</p>`;
     $('lessonGo').textContent = t(!ready ? 'home.locked' : done(i) ? 'level.again' : 'start'); $('lessonGo').disabled = !ready;
+    if (old) juice.turn(view, old);
   };
   CAMPAIGN.forEach((_, i) => $('lvl' + i).addEventListener('click', () => show(i)));
   $('lessonGo').addEventListener('click', () => { const lv = CAMPAIGN[current]; startSolo({ mode: 'campaign', level: current, persona: lv.persona, skill: lv, hp: lv.hp }); });
   mountBack();
-  show(level ?? Math.min(prog.cleared, last));
+  show(level ?? Math.min(prog.cleared, last), false);
   refreshView = () => campaignScreen(current, message);
   $('lessonGo').focus({ preventScroll: true });
 }
@@ -643,7 +665,10 @@ function freeScreen(message = '') {
     FREE_DIFFICULTY.forEach((_, i) => $('diff' + i).setAttribute('aria-pressed', String(i === freePick.diff)));
     $('pickArt').src = mageArt(freePick.persona); $('pickName').textContent = P.name; $('pickText').textContent = P.blurb;
   };
-  ids.forEach((id) => $('pick-' + id).addEventListener('click', () => { freePick.persona = id; show(); }));
+  ids.forEach((id) => $('pick-' + id).addEventListener('click', () => {
+    const old = id !== freePick.persona ? juice.snap(view) : null;
+    freePick.persona = id; show(); if (old) juice.turn(view, old);
+  }));
   FREE_DIFFICULTY.forEach((_, i) => $('diff' + i).addEventListener('click', () => { freePick.diff = i; show(); }));
   $('freeGo').addEventListener('click', () => {
     const d = FREE_DIFFICULTY[freePick.diff];
@@ -956,7 +981,7 @@ $('restart').addEventListener('click', () => {
 });
 $('animBtn').addEventListener('click', () => {
   const on = $('animBtn').getAttribute('aria-pressed') !== 'true';
-  $('animBtn').setAttribute('aria-pressed', String(on)); ui.setStill(!on); if (stage) stage.setAnim(on);
+  $('animBtn').setAttribute('aria-pressed', String(on)); ui.setStill(!on); if (stage) stage.setAnim(on); juice.refresh();
 });
 
 onLanguageChange(() => {
@@ -966,7 +991,7 @@ onLanguageChange(() => {
   const armedNew = $('endlessNew')?.dataset.armed;
   const scrollTop = view.scrollTop;
   const refresh = refreshView;
-  if (refresh) refresh();
+  if (refresh) { relabelling = true; refresh(); relabelling = false; }
   else if (G.client.phase !== 'WAITING') { G.panelKey = ''; renderPanel(); }
   for (const saved of values) { const el = $(saved.id); if (el && saved.value !== undefined) { el.value = saved.value; el.disabled = saved.disabled; } }
   for (const saved of disabled) { const el = $(saved.id); if (el && saved.value !== undefined) el.disabled = saved.value; }
@@ -992,7 +1017,7 @@ function fakeStage() {
     setShields() {}, setAnim() {}, setCalm() {}, setFoe() {}, reset() { chain = Promise.resolve(); } };
 }
 if (isLocalhost && params.has('fakestage')) stage = fakeStage();
-else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
+else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx'), juice })
   .then((s) => { stage = s; stage.setAnim($('animBtn').getAttribute('aria-pressed') === 'true'); stage.setCalm(boardInPlay()); stage.setSound?.((n) => sfx.play(n)); syncHud(); })
   .catch((e) => { stageFailure = e; $('stage').insertAdjacentHTML('beforeend', '<p class="fail" style="position:absolute;inset:auto 0 0 0;background:#000a"></p>'); refreshStageFailure(); });
 

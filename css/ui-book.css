@@ -250,3 +250,35 @@
 }
 /* A small touch screen has room for either the title or the "needs a keyboard" line; the line matters more. */
 @media (hover:none) and (pointer:coarse){@container (max-width:760px){[data-ui=book] .home-title{display:none}}}
+
+/* ---- movement: only while the stage is .lively (the scene animation switch is on and the device doesn't ask for less motion) ---- */
+.juice{position:absolute;inset:0;width:100%;height:100%;z-index:12;pointer-events:none;image-rendering:pixelated}
+[data-ui=book] #fx{z-index:6;pointer-events:none}                         /* numbers and glows pass in front of the board */
+.plate .lag{display:none}
+[data-ui=book] .plate .track>*{position:absolute;left:0;top:0;height:100%}
+[data-ui=book].lively .plate .fill{transition-duration:.06s}
+[data-ui=book].lively .plate .lag{display:block;background:var(--cream);transition:width .45s .38s ease-in-out}
+.rune-edge{position:absolute;inset:0;opacity:0;box-shadow:inset 0 0 calc(170*var(--u)) calc(40*var(--u)) #7a1c10;pointer-events:none}
+/* Turning a page: copies of the old spread lie over the new one. */
+[data-ui=book] .page-turn{position:absolute;inset:0;perspective:calc(1900*var(--m));pointer-events:none}
+.pt-half,.pt-page,.pt-shade{position:absolute;top:0;height:100%;width:50%}
+.pt-half{overflow:hidden;backface-visibility:hidden}
+.pt-page{left:50%;transform-origin:0 50%;transform-style:preserve-3d}
+.pt-page .pt-half{left:0;width:100%}
+.pt-left{left:0;clip-path:inset(4.3% 0 6.4% 5.9%)}
+.pt-right{clip-path:inset(4.3% 5.9% 6.4% 0)}
+.pt-back{transform:rotateY(180deg)}
+.pt-shade{left:50%;clip-path:inset(4.3% 5.9% 6.4% 0);background:linear-gradient(90deg,#1a0f08cc,#1a0f0800)}
+[data-ui=book] .pt-spread{position:absolute;inset:auto;left:0;top:0;transform-origin:0 0}
+.pt-right .pt-spread{left:-100%}
+/* A line of gold runs across what you point at. */
+[data-ui=book] :is(.home-mode,.lvl,.pick,.tag,#homeGo){position:relative;overflow:hidden}
+[data-ui=book].lively :is(.home-mode.on,.lvl.on,.pick.on,.tag:hover:enabled,#homeGo:hover:enabled)::after{content:"";position:absolute;top:0;bottom:0;left:0;width:34%;background:linear-gradient(90deg,#ffe9b000,#ffe9b099,#ffe9b000);transform:translateX(-110%);animation:gild .34s steps(10)}
+@keyframes gild{to{transform:translateX(320%)}}
+[data-ui=book].lively .page-turn ::after{animation:none}
+/* The result unrolls from the middle, then its button catches the light. */
+[data-ui=book].lively .game-ui.late{--wait:1.3s}
+[data-ui=book].lively .game-ui.gameover .duel-panel{animation:unroll .42s var(--wait,0s) cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes unroll{from{clip-path:inset(0 50%);transform:scaleY(.9)}to{clip-path:inset(0);transform:none}}
+[data-ui=book].lively .game-ui.gameover button.primary{animation:glint .36s calc(var(--wait,0s) + .42s) steps(6) backwards}
+@keyframes glint{50%{filter:brightness(1.9)}}
