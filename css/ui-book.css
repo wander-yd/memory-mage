@@ -125,14 +125,97 @@
 [data-ui=book] .book-screen:lang(zh) .lvl small{font-size:calc(19*var(--m))}
 [data-ui=book] .book-screen:lang(zh) :is(.tag:not(.big),.pick,.plain,.seg button){font-size:calc(23*var(--m))}
 
-/* ---- one corner button in the menus ---- */
-.stage.at-home #musicBtn,.stage.at-home #fsBtn{display:none}
+/* ---- one corner button: music and full screen are inside ---- */
+[data-ui=book] .stage-tools :is(#musicBtn,#fsBtn){display:none}
 [data-ui=book].at-home .stage-tools{right:calc(28*var(--m));top:calc(26*var(--m))}
 [data-ui=book].at-home #menuBtn{justify-content:center;min-width:calc(160*var(--m));height:max(32px,calc(56*var(--m)));padding:0 12px;border:0;border-radius:0;background:url(../assets/ui/book/tag.png) 0 0/100% 100%;image-rendering:pixelated;
   font-family:var(--pixel);font-size:max(16px,calc(28*var(--m)));line-height:1;color:var(--cream)}
 /* With an open book it sits in line with the heading. */
 [data-ui=book].at-home:has(.book-screen) .stage-tools{right:calc(32*var(--m));top:calc(66*var(--m))}
 [data-ui=book].at-home #menuBtn:hover{filter:brightness(1.2)}
+
+/* ---- battle ---- */
+[data-ui=book]:not(.at-home) .stage-tools{left:calc(816*var(--m));right:auto;top:calc(26*var(--m))}
+[data-ui=book]:not(.at-home) #menuBtn{position:relative;width:calc(56*var(--m));height:calc(52*var(--m));padding:0;border:0;border-radius:0;background:url(../assets/ui/book/tag.png) 0 0/100% 100%;image-rendering:pixelated;font-size:0}
+[data-ui=book]:not(.at-home) #menuBtn::before{content:"";position:absolute;inset:0;margin:auto;width:calc(24*var(--m));height:calc(21*var(--m));background:repeating-linear-gradient(var(--cream) 0 calc(3*var(--m)),#0000 0 calc(9*var(--m)))}
+[data-ui=book]:not(.at-home) #menuBtn:hover{filter:brightness(1.2)}
+[data-ui=book] :is(.hud,.rune-layer){font-family:var(--pixel);color:var(--cream)}
+[data-ui=book] :is(.hud,.rune-layer) *{font-weight:400;letter-spacing:0}
+[data-ui=book] .plate{top:calc(18*var(--m));width:calc(416*var(--m));height:calc(68*var(--m));clip-path:none;background:url(../assets/ui/book/plate.png) 0 0/100% 100%;image-rendering:pixelated}
+[data-ui=book] :is(.plate,.round)::before{display:none}
+[data-ui=book] .plate.a{left:calc(24*var(--m))} [data-ui=book] .plate.b{left:calc(1000*var(--m))}
+[data-ui=book] .plate .nm{left:calc(18*var(--m));top:calc(8*var(--m));max-width:70%;font-size:calc(30*var(--m));line-height:1;text-transform:none}
+[data-ui=book] .plate .hp{right:calc(18*var(--m));top:calc(8*var(--m));font-size:calc(30*var(--m));line-height:1}
+[data-ui=book] .plate .track{box-sizing:border-box;left:calc(18*var(--m));top:calc(40*var(--m));width:calc(380*var(--m));height:calc(18*var(--m));border:calc(3*var(--m)) solid var(--line2);border-radius:0;background:#2c0d14}
+[data-ui=book] .plate .fill{background:linear-gradient(#fff5 0 25%,#0000 0),#4fae4a}
+[data-ui=book] .round{left:calc(452*var(--m));top:calc(26*var(--m));width:calc(176*var(--m));height:calc(52*var(--m));clip-path:none;background:url(../assets/ui/book/plate.png) 0 0/100% 100%;image-rendering:pixelated}
+[data-ui=book] .round span{font-size:calc(28*var(--m));line-height:1;color:#ffd98a}
+[data-ui=book]:has(.rune-score:not([hidden])) .round{display:none}          /* endless: the wave and score sit there */
+[data-ui=book] .rune-score{left:calc(452*var(--m));top:calc(18*var(--m));transform:none;box-sizing:border-box;width:calc(176*var(--m));height:calc(68*var(--m));padding:0;flex-direction:column;align-items:center;justify-content:center;gap:calc(2*var(--m));border:0;border-radius:0;background:url(../assets/ui/book/plate.png) 0 0/100% 100%;image-rendering:pixelated}
+[data-ui=book] .rune-score .lab{font-size:calc(22*var(--m));line-height:1;color:#ffd98a}
+[data-ui=book] .rune-score b{font:400 calc(34*var(--m))/1 var(--pixel);color:var(--cream)}
+[data-ui=book] .rune-score .gain{right:0;top:100%;font:400 calc(28*var(--m))/1 var(--pixel);transform:none}
+[data-ui=book] .rune-score .gain.pop{animation:bookgain 1s ease-out}
+@keyframes bookgain{0%{opacity:0}15%{opacity:1}100%{opacity:0;transform:translateY(calc(-14*var(--m)))}}
+[data-ui=book] .rune-clock{box-sizing:border-box;top:calc(12*var(--m));min-width:calc(160*var(--m));height:calc(104*var(--m));padding:0 calc(14*var(--m));flex-direction:column-reverse;align-items:center;justify-content:center;gap:calc(4*var(--m));border:0;border-radius:0;background:url(../assets/ui/book/clock.png) 0 0/100% 100%;image-rendering:pixelated;white-space:nowrap}
+[data-ui=book] .rune-clock .lab{font-size:calc(25*var(--m));line-height:1;color:#ffd98a}
+[data-ui=book] .rune-clock .t{min-width:0;font:400 calc(58*var(--m))/.9 var(--pixel)}
+[data-ui=book] .rune-clock.low .t{color:#ff9a78}
+[data-ui=book] .rune-badges{top:calc(92*var(--m));width:calc(416*var(--m))}
+[data-ui=book] .rune-badges.a{left:calc(24*var(--m))} [data-ui=book] .rune-badges.b{left:calc(1000*var(--m));justify-content:flex-end}
+[data-ui=book] .chip{padding:calc(4*var(--m)) calc(12*var(--m));border:calc(3*var(--m)) solid var(--c);border-radius:0;background:var(--line2);font:400 calc(25*var(--m))/1 var(--pixel);white-space:nowrap}
+/* The board stops short of the opponent, so their face stays in view. */
+[data-ui=book] :is(.rune-board,.constellation){left:calc(290*var(--m));top:calc(136*var(--m));width:calc(800*var(--m));height:calc(434*var(--m))}
+/* The claimed tiles load with the board, not at the first claim. */
+[data-ui=book] .rune-layer{background:url(../assets/ui/book/rune-red.png) -99em 0 no-repeat,url(../assets/ui/book/rune-blue.png) -99em 0 no-repeat}
+[data-ui=book] .axis{display:none}
+[data-ui=book] .cells{height:100%;grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:calc(6*var(--m))}
+[data-ui=book] .rune{clip-path:none;animation:none;background:var(--tile) 0 0/100% 100%;image-rendering:pixelated}
+[data-ui=book] .rune::before{display:none}
+[data-ui=book] .cell{border-radius:0;--ink:#fff8e6}
+[data-ui=book] .cell[data-type=word]{--tile:url(../assets/ui/book/rune-word.png)}
+[data-ui=book] .cell[data-type=number]{--tile:url(../assets/ui/book/rune-number.png)}
+[data-ui=book] .cell[data-type=poker]{--tile:url(../assets/ui/book/rune-poker.png)}
+[data-ui=book] .cell[data-state=claimed][data-owner="0"]{--tile:url(../assets/ui/book/rune-red.png)}
+[data-ui=book] .cell[data-state=claimed][data-owner="1"]{--tile:url(../assets/ui/book/rune-blue.png)}
+[data-ui=book] .cell[data-state=claimed] .rune{filter:none}
+[data-ui=book] .cell[data-state=claimed]::after{display:none}
+[data-ui=book] .cell[data-state=empty]::after{inset:0;margin:auto;width:calc(6*var(--m));height:calc(6*var(--m));border:0;border-radius:0;background:var(--cream);opacity:.35}
+/* Runes are always typed in Latin letters, so they keep the narrow font in Chinese too. */
+[data-ui=book] .txt{display:flex;align-items:center;justify-content:center;padding:0;font:400 min(calc(38*var(--m)),calc(200*var(--m)/var(--len,5)))/1 "Jersey 15",monospace;letter-spacing:0;text-shadow:0 calc(3*var(--m)) 0 #0c0810}
+[data-ui=book] .txt i{font:400 .75em sans-serif}
+[data-ui=book] .cell[data-state=hidden] .txt{opacity:.8}
+[data-ui=book] :is(.cell.sel,.cell.bad,.cell.target)::before{inset:calc(-6*var(--m));border-width:calc(4*var(--m));border-radius:0;box-shadow:none}
+[data-ui=book] .cell.locked .rune{filter:grayscale(.7) brightness(.7)}
+/* Messages around the board. */
+[data-ui=book] :is(.tt,.rune-hint,.rune-tip,.rune-net){padding:calc(8*var(--m)) calc(20*var(--m));border:calc(3*var(--m)) solid #c48f3a;border-radius:0;background:#17080df2;color:var(--cream);font:400 max(12px,calc(28*var(--m)))/1.15 var(--pixel)}
+[data-ui=book] .tt.bad{border-color:#e0604a;color:#ffb3a8} [data-ui=book] .tt.good{border-color:#5fae5a;color:#c9ffd0} [data-ui=book] .rune-net{border-color:#ff9a6a;color:#ffd2b8}
+[data-ui=book] .rune-toast{top:calc(584*var(--m))}
+[data-ui=book] :is(.rune-hint,.rune-tip,.rune-net){top:calc(646*var(--m))}
+[data-ui=book] .rune-tip{top:calc(704*var(--m))}
+[data-ui=book] .rune-count b{font:400 calc(260*var(--m))/1 var(--pixel);color:#ffd98a;text-shadow:0 calc(8*var(--m)) 0 #150e1c}
+[data-ui=book] .rune-count span{font:400 calc(36*var(--m))/1 var(--pixel);letter-spacing:0;color:var(--cream);text-shadow:0 calc(3*var(--m)) 0 #150e1c}
+[data-ui=book] .constellation{box-sizing:border-box;border:calc(4*var(--m)) solid #7459bd;border-radius:0;box-shadow:0 0 0 calc(4*var(--m)) #0c0810}
+[data-ui=book] .constellation .ct{font:400 calc(28*var(--m))/1.1 var(--pixel)}
+[data-ui=book] .constellation text{font-family:var(--pixel)}
+
+/* ---- the parchment strip under the board: practice, between rounds, results ---- */
+[data-ui=book] .game-ui.compact{inset:auto calc(120*var(--m)) calc(24*var(--m))}
+[data-ui=book] .game-ui.compact .duel-panel{padding:calc(14*var(--m)) calc(48*var(--m));overflow:visible;border:0;border-radius:0;box-shadow:none;background:url(../assets/ui/book/banner.png) 0 0/100% 100%;image-rendering:pixelated;font:400 max(12px,calc(28*var(--m)))/1.15 var(--pixel);color:var(--ink)}
+[data-ui=book] .game-ui.compact :is(.title,.eyebrow,.muted,.advice,button){font-family:inherit;font-weight:400;letter-spacing:0;text-transform:none;color:inherit}
+[data-ui=book] .game-ui.compact .title{margin:0;font-size:max(14px,calc(38*var(--m)))!important;line-height:1.1}
+[data-ui=book] .game-ui.compact .eyebrow{font-size:inherit;color:var(--ink2)}
+[data-ui=book] .game-ui.compact button{border:0;border-radius:0;background:none;min-height:calc(52*var(--m));padding:0 calc(10*var(--m));font-size:calc(30*var(--m));line-height:1;color:var(--red);text-decoration:underline;white-space:nowrap}
+[data-ui=book] .game-ui.compact button.primary{justify-content:center;min-width:calc(200*var(--m));height:calc(68*var(--m));padding:0 calc(24*var(--m));background:url(../assets/ui/book/tag.png) 0 0/100% 100%;font-size:calc(36*var(--m));color:var(--cream);text-decoration:none}
+[data-ui=book] .game-ui.compact button:hover:enabled{filter:brightness(1.2)}
+[data-ui=book] .game-ui.compact button:focus-visible{outline:calc(3*var(--m)) solid var(--ink);outline-offset:2px}
+[data-ui=book] .game-ui.gameover .duel-panel{width:100%;height:auto;padding-block:calc(24*var(--m));min-height:calc(184*var(--m))}
+[data-ui=book] .game-ui.gameover .go-text{gap:calc(4*var(--m))}
+[data-ui=book] .game-ui.gameover .go-text p{font-size:calc(26*var(--m))}
+[data-ui=book] .game-ui.gameover .title{font-size:calc(66*var(--m))!important;line-height:1}
+[data-ui=book] .game-ui.gameover .title.win{color:var(--red)} [data-ui=book] .game-ui.gameover .title.lose{color:var(--ink)}
+[data-ui=book] .game-ui.gameover .advice{color:var(--red)}
+[data-ui=book] .go-actions{flex-direction:row-reverse;gap:calc(16*var(--m))}      /* the main button at the far right */
 
 /* ---- settings and game menu: a parchment page in a leather frame ---- */
 [data-ui=book] .game-menu-panel{color-scheme:light;font-family:var(--pixel);font-size:clamp(15px,1.55cqw,22px);line-height:1.3;color:var(--ink);background:var(--paper);border:4px solid var(--line2);border-radius:0;
@@ -162,6 +245,7 @@
   [data-ui=book] .book{left:calc(148*var(--m));top:calc(61*var(--m))}
   [data-ui=book] .book-notes{left:calc(148*var(--m));top:calc(70*var(--m))}      /* over the pictures, never over the buttons */
   [data-ui=book].at-home:has(.book-screen) .stage-tools{right:calc(148*var(--m));top:0}
+  [data-ui=book]:not(.at-home) #menuBtn{min-width:36px;min-height:32px}
   [data-ui=book] .home-notes{top:0;right:auto;max-width:calc(100% - 100px);align-items:flex-start}
 }
 /* A small touch screen has room for either the title or the "needs a keyboard" line; the line matters more. */

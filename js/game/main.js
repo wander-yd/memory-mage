@@ -184,6 +184,13 @@ function names() {
   if (G.solo) { hud.setName(0, t('hud.youRed')); hud.setName(1, PERSONAS[G.solo.persona].name); return; }
   hud.setName(0, you === 0 ? t('hud.youRed') : t('hud.foeRed')); hud.setName(1, you === 1 ? t('hud.youBlue') : t('hud.foeBlue'));
 }
+/** The opponent in the scene wears the same colours as on the menu pages. */
+let foeShown = null;
+function syncFoe() {
+  const art = G.solo ? mageArt(G.solo.persona) : G.practice ? mageArt('fire') : null;      // a friend is the scene's own blue mage
+  if (!stage || art === foeShown) return;
+  foeShown = art; stage.setFoe(art);
+}
 /** HP, Shield and buff chips follow the animations: they change when a spell lands, never before.
  *  G.shown holds that on-screen state while animations are queued; once they finish it is dropped and the real state shows. */
 const shownPlayers = () => G.shown || G.client.combat?.players || null;
@@ -192,7 +199,7 @@ function syncHud() {
   const maxOf = (i) => G.client.combat?.players[i]?.maxHp ?? VITALS.maxHp;   // a boss can have more than the usual 100
   [0, 1].forEach((i) => hud.setHp(i, p ? p[i].hp : maxOf(i), maxOf(i)));
   hud.setRound(G.practice ? t('practice') : G.client.round ? (G.client.sudden ? t("sudden") : t('round.number', { round: G.client.round })) : t('round.number', { round: 1 }));
-  names();
+  names(); syncFoe();
   ui.setBadges({ players: p || [{}, {}] }, G.you);              // no match: no leftover shield or seal chips
   if (stage && p) stage.setShields(p.map((x) => x.shield));
 }
@@ -311,11 +318,11 @@ function renderPanel() {
     const mine = count(G.you === 0 ? 'player1' : 'player2'), theirs = count(G.you === 0 ? 'player2' : 'player1');
     const sd = { 'sudden-count': t("sudden.countResult", { winner: c.winner === G.you ? t("you") : t("opponent"), count: SUDDEN_DEATH.winCount, mine, theirs }),
       'sudden-idle': t("sudden.idleResult", { seconds: SUDDEN_DEATH.idleSeconds, mine, theirs, tie: mine === theirs ? t("end.hpTiebreak") : "" }) }[c.endReason];
-    const won = c.winner === G.you;
-    const title = why ? t("end.title") : c.endReason === 'surrender' ? (c.endBy === G.you ? t("end.surrender") : t("end.foeSurrender")) : won ? t("end.win") : c.winner == null ? t("end.draw") : t("end.lose");
+    const won = c.winner === G.you, note = sd || (c.endReason === 'surrender' && c.endBy !== G.you ? t("end.foeSurrender") : '');
+    const title = why ? t("end.title") : c.endReason === 'surrender' ? (c.endBy === G.you ? t("end.surrender") : t("end.win")) : won ? t("end.win") : c.winner == null ? t("end.draw") : t("end.lose");
     const p = c.combat?.players, me = G.you;
-    const stats = p ? `<p class="muted">${t("end.stats", { rounds: c.round, hp: p[me].hp, foeHp: p[1-me].hp, shield: p[me].shield, foeShield: p[1-me].shield })}</p>` : '';
-    showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">${t("end.title")}</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (sd ? `<p class="muted">${sd}</p>` : '') + stats + adviceLine(won, c)}</div>
+    const stats = p ? `<p class="muted">${t("end.stats", { rounds: c.round, hp: p[me].hp, foeHp: p[1-me].hp })}</p>` : '';
+    showScreen(`<div class="go"><div class="go-text" id="goText"><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (note ? `<p class="muted">${note}</p>` : '') + stats + adviceLine(won, c)}</div>
       <div class="row go-actions">${G.solo && soloNext(won) ? `<button type="button" class="primary" id="nextLevel">${t("level.nextButton")}</button>` : ''}${G.role === 'host' && !why ? `<button type="button" ${G.solo && soloNext(won) ? '' : 'class="primary"'} id="rematch">${t("rematch")}</button>` : ''}${G.role === 'guest' && !why ? `<span class="muted" id="waitRematch">${t("room.waitRematch")}</span>` : ''}
       <button type="button" id="toLobby">${t("menu.return")}</button></div></div>`, 'gameover');
     $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', () => leave());
@@ -331,7 +338,7 @@ function showPeerGone(c) {
   if (!G.link?.closed) return;
   $('rematch')?.remove(); $('waitRematch')?.remove();
   const text = G.role === 'host' ? t('room.stillOpen', { code: G.room?.code }) : c.endReason === 'host-lost' ? '' : t('room.hostLeft');
-  if (text) $('toLobby').insertAdjacentHTML('beforebegin', `<span class="muted" role="status">${esc(text)}</span>`);
+  if (text) $('goText').insertAdjacentHTML('beforeend', `<p class="muted" role="status">${esc(text)}</p>`);
 }
 /** The link closed on the result screen: draw it again. */
 function refreshResult() { G.panelKey = ''; renderPanel(); }
@@ -982,7 +989,7 @@ if (params.get('room')) joinFromLink(parseInvite(params.get('room'))); else lobb
 function fakeStage() {
   let chain = Promise.resolve();
   return { queueRune(e, onImpact) { chain = chain.then(() => new Promise((r) => setTimeout(() => { onImpact(e); r(); }, 600))); return chain; },
-    setShields() {}, setAnim() {}, setCalm() {}, reset() { chain = Promise.resolve(); } };
+    setShields() {}, setAnim() {}, setCalm() {}, setFoe() {}, reset() { chain = Promise.resolve(); } };
 }
 if (isLocalhost && params.has('fakestage')) stage = fakeStage();
 else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })

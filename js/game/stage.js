@@ -18,6 +18,9 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   const shieldLayer = scene.layers.find((l) => l.shield), fireLayer = scene.layers.find((l) => l.projectile);
   const tex = await loadSceneTextures(R, scene, scene.layers, actor);
 
+  const foeLayer = scene.layers.find((l) => l.mage === 1 && l.sprite), foeTex = foeLayer?.tex;   // only the sprite scene can recolour its opponent
+  let foeAsk = 0;
+
   const S = {
     cur: [0, 0], target: [0, 0], anim: true, lastInput: performance.now(),
     calm: false,               // rune board on screen: no idle sway, the camera only follows the pointer
@@ -160,10 +163,11 @@ export async function createBattleStage({ stage, canvas, overlay }) {
     ctx.restore();
     // floating numbers
     S.floaters = S.floaters.filter((f) => now - f.t0 < f.ms);
+    const face = S.floaters.length ? getComputedStyle(stage).getPropertyValue('--pixel') : '';   // the look's own font, if it has one
     for (const f of S.floaters) {
       const k = (now - f.t0) / f.ms, [x, y] = toScreen(f.at, f.depth);
       ctx.globalAlpha = k < 0.15 ? k / 0.15 : k > 0.7 ? (1 - k) / 0.3 : 1;
-      ctx.font = `700 ${f.size}px "Crimson Pro", Georgia, serif`; ctx.textAlign = 'center';
+      ctx.font = `${face ? 400 : 700} ${f.size}px ${face || '"Crimson Pro", Georgia, serif'}`; ctx.textAlign = 'center';
       const text = typeof f.text === 'function' ? f.text() : f.text;
       ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(10,10,20,.85)'; ctx.strokeText(text, x, y - 60 * k);
       ctx.fillStyle = f.color; ctx.fillText(text, x, y - 60 * k);
@@ -288,6 +292,13 @@ export async function createBattleStage({ stage, canvas, overlay }) {
   function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; S.sparks = []; runeChain = Promise.resolve(); backlog = 0; }
   let sound = () => {};
   return { play, newRound, reset, queueRune, setShields, setAnim(v) { S.anim = v; }, setCalm(v) { S.calm = !!v; },
+    /** Draw the opponent from another sheet of the same size (null = the scene's own). */
+    setFoe(url) {
+      if (!foeLayer) return;
+      const mine = ++foeAsk;
+      if (!url) { foeLayer.tex = foeTex; return; }
+      R.loadTexture(url, true).then((t) => { if (mine === foeAsk) foeLayer.tex = t; }).catch(() => {});   // keep the current colours
+    },
     /** fn(name) plays a sound effect; the stage calls it when a fireball leaves the hand. */
     setSound(fn) { sound = fn; } };
 }

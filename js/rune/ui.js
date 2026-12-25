@@ -16,6 +16,7 @@ function face(r) {
   const rank = r.value.slice(0, -1), suit = r.value.slice(-1);
   return { text: rank + SUIT[suit], html: `${rank}<i class="s${suit}">${SUIT[suit]}</i>` };
 }
+/** Text size by answer length. A look can use --len (the length) to set its own. */
 const fontFor = (n) => (n <= 4 ? 27 : n <= 5 ? 23 : n <= 6 ? 20 : n <= 7 ? 17 : n <= 8 ? 15 : 13);   // capitals are wide
 
 export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar = () => {}, onNoCell = () => {}, isMenuOpen = () => false, now = () => Date.now() }) {
@@ -76,11 +77,11 @@ export function mountRuneUi(root, { canAct, onType, onConstellationDone, onStar 
     cell.setAttribute('aria-label', label);
     if (state === 'empty') { txt.textContent = ''; return; }
     if (sel && state === 'hidden') {
-      txt.textContent = S.buf; txt.style.setProperty('--fs', `calc(${fontFor(Math.max(S.buf.length, 5))} * var(--u))`);
+      txt.textContent = S.buf; txt.style.setProperty('--len', Math.max(S.buf.length, 5)); txt.style.setProperty('--fs', `calc(${fontFor(Math.max(S.buf.length, 5))} * var(--u))`);
     } else if (r.value !== undefined) {                       // face-up: memorisation, claimed, or round end
       const f = face(r); if (f.html) txt.innerHTML = f.html; else txt.textContent = f.text;
-      txt.style.setProperty('--fs', `calc(${fontFor(f.text.length)} * var(--u))`);
-    } else { txt.textContent = '?'; txt.style.setProperty('--fs', 'calc(24 * var(--u))'); }   // hidden: the answer is not in the page at all
+      txt.style.setProperty('--len', f.text.length); txt.style.setProperty('--fs', `calc(${fontFor(f.text.length)} * var(--u))`);
+    } else { txt.textContent = '?'; txt.style.setProperty('--len', 1); txt.style.setProperty('--fs', 'calc(24 * var(--u))'); }   // hidden: the answer is not in the page at all
   }
   function select(coord) {
     const next = coord && canAct() && selectable(coord) ? coord : null;
