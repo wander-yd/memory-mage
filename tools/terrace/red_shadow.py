@@ -4,7 +4,7 @@ from PIL import Image
 from scipy import ndimage as ndi
 spr=Image.open('assets/sprites/terrace/red_back.png').convert('RGBA'); A=np.asarray(spr)[...,3]>128
 h,w=A.shape; px=7; W,H=1672,941; fx,fy=456,646
-ang=np.deg2rad(17); dx,dy=-np.cos(ang),np.sin(ang); LEN=420
+ang=np.deg2rad(17); dx,dy=-np.cos(ang),np.sin(ang); LEN=360
 out=np.zeros((H,W),np.float32)
 for yy,xx in zip(*np.nonzero(A)):
     t=(h-1-yy)/(h-1)                       # 0 at the feet, 1 at the hat tip

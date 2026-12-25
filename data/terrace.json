@@ -114,21 +114,34 @@
   {
    "id": "blue",
    "name": "蓝法师（像素，正面，可换 sheet）",
-   "file": "assets/sprites/terrace/blue_front.png",
+   "file": "assets/sprites/terrace/still_blue.png",
    "pixel": true,
    "depth": 0.183,
    "bob": {
-    "px": 4,
-    "mid": 330,
+    "px": 6,
+    "mid": 310,
     "ms": 620
    },
    "mage": 1,
+   "moves": {
+    "sheet": "assets/sprites/terrace/moves_blue.png",
+    "rect": [
+     946,
+     -2,
+     600,
+     504
+    ],
+    "tip": [
+     -87,
+     -9
+    ]
+   },
    "sprite": {
     "rect": [
-     1212,
-     185,
-     160,
-     220
+     946,
+     -2,
+     600,
+     504
     ],
     "cols": 1,
     "rows": 1,
@@ -338,16 +351,16 @@
     646
    ],
    "chest": [
-    445,
-    464
+    449,
+    506
    ],
    "head": [
-    424,
-    324
+    445,
+    340
    ],
    "hand": [
-    592,
-    338
+    575,
+    376
    ],
    "depth": 0.545,
    "ball": 1.0,
@@ -378,26 +391,26 @@
   },
   {
    "foot": [
-    1292,
-    405
+    1300,
+    430
    ],
    "chest": [
-    1292,
-    330
+    1296,
+    348
    ],
    "head": [
-    1290,
-    240
+    1294,
+    170
    ],
    "hand": [
-    1232,
-    262
+    1210,
+    184
    ],
    "depth": 0.183,
    "ball": 0.5,
    "floor": [
-    1180,
-    415
+    1190,
+    440
    ],
    "tint": [
     0.62,
@@ -427,8 +440,8 @@
    403
   ],
   "scale": [
-   2.15,
-   1
+   1.85,
+   1.28
   ]
  },
  "name": "月下石台",

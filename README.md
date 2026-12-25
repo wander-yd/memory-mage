@@ -14,7 +14,7 @@
 
 ## 界面风格
 
-`index.html` 的 `.stage` 上 `data-ui="book"` 决定风格，样式全部在 `css/ui-book.css`，只在这个标记下生效；主菜单的内容和行为在 `js/game/main.js` 的 `homeModes`，和风格无关。书和按钮的图在 `assets/ui/book/`（1 倍像素图，由 CSS 放大）。字体在 `vendor/fonts/`（SIL OFL，未修改）；中文像素字体约 600 KB，画面上有中文才会下载。目前换成魔法书的是主菜单和设置页，其他页面还是旧样子。
+`index.html` 的 `.stage` 上 `data-ui="book"` 决定风格，样式全部在 `css/ui-book.css`，只在这个标记下生效；主菜单的内容和行为在 `js/game/main.js` 的 `homeModes`，和风格无关。书和按钮的图在 `assets/ui/book/`（1 倍像素图，由 CSS 放大）。字体在 `vendor/fonts/`（SIL OFL，未修改）；中文像素字体约 600 KB，画面上有中文才会下载。所有菜单页（战役、自由对战、无尽、双人、准备）都是同一本打开的书，由 `main.js` 的 `bookScreen` 和 `mageLeaf` 排版；六个对手是同一个法师换色（`mage-*.png`）。对战里符文、血条、倒数和底部的羊皮纸条也用同一套图；单人对手在露台场景里穿同样的颜色（`stage.js` 的 `setFoe`）。符文字号由 `ui.js` 给的 `--len`（答案长度）算出。
 
 ## 代码结构
 

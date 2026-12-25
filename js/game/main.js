@@ -6,6 +6,8 @@ import { newClient, reduce } from '../rune/client.js';
 import { hostRoom, joinRoom, parseInvite, withHeartbeat, makeClock, steadyInterval } from '../rune/net.js';
 import { mountRuneUi } from '../rune/ui.js';
 import { createBattleStage } from './stage.js';
+import { createJuice, SPARKS } from './juice.js';
+import { bossForm } from './spells.js';
 import { mountScenePicker } from '../shared/scenes.js';
 import { mountFullscreen } from '../shared/fullscreen.js';
 import { createBgm } from '../shared/bgm.js';
@@ -144,6 +146,9 @@ const G = { role: null, you: 0, client: newClient(), match: null, link: null, ro
   tally: null,                 // what you did this match, for the advice after a loss
   bot: null };
 let stage = null, stageFailure = null;
+/** Sparks, page turns and the like. Off with the scene animation switch, and for anyone whose device asks for less motion. */
+const juice = createJuice($('stage'), { wanted: () => $('animBtn').getAttribute('aria-pressed') !== 'false' });
+const staffOf = (who) => stage?.handAt?.(who) || [[495, 324], [1042, 158]][who];
 function refreshStageFailure() {
   const label = $('stage').querySelector('.fail');
   if (label && stageFailure) label.textContent = t('scene.failed', { error: stageFailure.message });
@@ -166,6 +171,12 @@ const ui = mountRuneUi($('runeLayer'), {
   canAct: () => G.client.phase === 'RECALLING' && !G.client.challenge && menu.hidden,
   isMenuOpen: () => !menu.hidden,
   now: () => nowMs(),
+  lively: () => juice.lively(),
+  onKey: (cell) => juice.burst(juice.at(cell), { n: 3, speed: 110, ms: 260 }),
+  onClaimed: (cell, who) => {                                  // the rune's power goes to whoever took it
+    const from = juice.at(cell), colors = who === 0 ? SPARKS.fire : SPARKS.blue;
+    juice.burst(from, { n: 20, colors, speed: 320 }); juice.fly(from, staffOf(who), { colors });
+  },
   onType: submitClaim,
   onNoCell: () => ui.toast(t('claim.noCell'), 'bad'),
   onStar: (i) => sfx.play('star', { i }),
@@ -184,6 +195,17 @@ function names() {
   if (G.solo) { hud.setName(0, t('hud.youRed')); hud.setName(1, PERSONAS[G.solo.persona].name); return; }
   hud.setName(0, you === 0 ? t('hud.youRed') : t('hud.foeRed')); hud.setName(1, you === 1 ? t('hud.youBlue') : t('hud.foeBlue'));
 }
+/** The opponent in the scene is the one on the menu pages. The boss changes at half health. */
+let foeShown = null, foeForm = 1;
+const foeArt = (id) => ({ still: `assets/sprites/terrace/still_${id}.png`, sheet: `assets/sprites/terrace/moves_${id}.png` });
+function syncFoe(hp, max) {
+  const foe = G.solo ? G.solo.persona : G.practice ? 'fire' : null;      // a friend is the scene's own blue mage
+  if (!stage) return;
+  const form = foe === 'archmage' ? bossForm(foe === foeShown ? foeForm : 1, hp, max) : 1;
+  if (foe !== foeShown || form < foeForm) stage.setFoe(foe ? { ...foeArt(foe), spell: foe, next: foe === 'archmage' ? foeArt('archmage2') : null } : {});
+  if (form === 2 && (foe !== foeShown || foeForm === 1)) stage.secondForm();
+  foeShown = foe; foeForm = form;
+}
 /** HP, Shield and buff chips follow the animations: they change when a spell lands, never before.
  *  G.shown holds that on-screen state while animations are queued; once they finish it is dropped and the real state shows. */
 const shownPlayers = () => G.shown || G.client.combat?.players || null;
@@ -192,11 +214,17 @@ function syncHud() {
   const maxOf = (i) => G.client.combat?.players[i]?.maxHp ?? VITALS.maxHp;   // a boss can have more than the usual 100
   [0, 1].forEach((i) => hud.setHp(i, p ? p[i].hp : maxOf(i), maxOf(i)));
   hud.setRound(G.practice ? t('practice') : G.client.round ? (G.client.sudden ? t("sudden") : t('round.number', { round: G.client.round })) : t('round.number', { round: 1 }));
-  names();
+  names(); syncFoe(p?.[1].hp, maxOf(1)); stage?.setYou?.(G.you);
   ui.setBadges({ players: p || [{}, {}] }, G.you);              // no match: no leftover shield or seal chips
   if (stage && p) stage.setShields(p.map((x) => x.shield));
 }
-const onImpact = (e) => { impactSound(e); if (e.after) { G.shown = e.after; syncHud(); } };
+const onImpact = (e) => {
+  impactSound(e);
+  if (!e.after) return;
+  const before = shownPlayers();
+  if (juice.lively()) e.after.forEach((p, i) => { if (before && p.hp < before[i].hp) hud.jolt(i); });
+  G.shown = e.after; syncHud();
+};
 
 // ---------- claims ----------
 function submitClaim(coordinate, answer) {
@@ -295,6 +323,7 @@ function renderPanel() {
   const c = G.client, key = `${c.phase}:${c.roundId}:${c.endReason}:${c.winner}`;
   if (key === G.panelKey) return;
   G.panelKey = key;
+  gameUi.classList.toggle('late', c.phase === 'MATCH_END' && G.fxBusy > 0);   // the last spell lands before the result unrolls
   if (c.phase === 'COUNTDOWN') showScreen('', 'idle');
   else if (c.phase === 'READY') showScreen(`<div class="stack center"><div class="eyebrow">${t("round.number", { round: c.round })}${c.sudden ? t("sudden.suffix") : ''}</div><h2 class="title">${c.sudden ? t("sudden.ready", { count: SUDDEN_DEATH.winCount }) : t("phase.ready")}</h2></div>`, 'bar');
   else if (c.phase === 'MEMORIZING' || c.phase === 'RECALLING') showScreen('', 'idle');
@@ -311,11 +340,11 @@ function renderPanel() {
     const mine = count(G.you === 0 ? 'player1' : 'player2'), theirs = count(G.you === 0 ? 'player2' : 'player1');
     const sd = { 'sudden-count': t("sudden.countResult", { winner: c.winner === G.you ? t("you") : t("opponent"), count: SUDDEN_DEATH.winCount, mine, theirs }),
       'sudden-idle': t("sudden.idleResult", { seconds: SUDDEN_DEATH.idleSeconds, mine, theirs, tie: mine === theirs ? t("end.hpTiebreak") : "" }) }[c.endReason];
-    const won = c.winner === G.you;
-    const title = why ? t("end.title") : c.endReason === 'surrender' ? (c.endBy === G.you ? t("end.surrender") : t("end.foeSurrender")) : won ? t("end.win") : c.winner == null ? t("end.draw") : t("end.lose");
+    const won = c.winner === G.you, note = sd || (c.endReason === 'surrender' && c.endBy !== G.you ? t("end.foeSurrender") : '');
+    const title = why ? t("end.title") : c.endReason === 'surrender' ? (c.endBy === G.you ? t("end.surrender") : t("end.win")) : won ? t("end.win") : c.winner == null ? t("end.draw") : t("end.lose");
     const p = c.combat?.players, me = G.you;
-    const stats = p ? `<p class="muted">${t("end.stats", { rounds: c.round, hp: p[me].hp, foeHp: p[1-me].hp, shield: p[me].shield, foeShield: p[1-me].shield })}</p>` : '';
-    showScreen(`<div class="go"><div class="go-text"><div class="eyebrow">${t("end.title")}</div><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (sd ? `<p class="muted">${sd}</p>` : '') + stats + adviceLine(won, c)}</div>
+    const stats = p ? `<p class="muted">${t("end.stats", { rounds: c.round, hp: p[me].hp, foeHp: p[1-me].hp })}</p>` : '';
+    showScreen(`<div class="go"><div class="go-text" id="goText"><h2 class="title ${why ? '' : won ? 'win' : 'lose'}">${title}</h2>${why ? `<p class="muted">${why}</p>${whyMore}` : (note ? `<p class="muted">${note}</p>` : '') + stats + adviceLine(won, c)}</div>
       <div class="row go-actions">${G.solo && soloNext(won) ? `<button type="button" class="primary" id="nextLevel">${t("level.nextButton")}</button>` : ''}${G.role === 'host' && !why ? `<button type="button" ${G.solo && soloNext(won) ? '' : 'class="primary"'} id="rematch">${t("rematch")}</button>` : ''}${G.role === 'guest' && !why ? `<span class="muted" id="waitRematch">${t("room.waitRematch")}</span>` : ''}
       <button type="button" id="toLobby">${t("menu.return")}</button></div></div>`, 'gameover');
     $('rematch')?.addEventListener('click', beginMatch); $('toLobby').addEventListener('click', () => leave());
@@ -331,7 +360,7 @@ function showPeerGone(c) {
   if (!G.link?.closed) return;
   $('rematch')?.remove(); $('waitRematch')?.remove();
   const text = G.role === 'host' ? t('room.stillOpen', { code: G.room?.code }) : c.endReason === 'host-lost' ? '' : t('room.hostLeft');
-  if (text) $('toLobby').insertAdjacentHTML('beforebegin', `<span class="muted" role="status">${esc(text)}</span>`);
+  if (text) $('goText').insertAdjacentHTML('beforeend', `<p class="muted" role="status">${esc(text)}</p>`);
 }
 /** The link closed on the result screen: draw it again. */
 function refreshResult() { G.panelKey = ''; renderPanel(); }
@@ -383,14 +412,16 @@ function formatLinkDetail(detail) {
 }
 
 // ---------- menus ----------
-// Home (继续战役 / 单人模式 / 双人模式), the single-player screen with tabs (战役 / 无尽模式 / 自由对战), and the two-player screen.
-// lobby(message, to) shows one of them; `to` = { screen: 'home' | 'solo' | 'duo', tab }. Leaving a match reloads the page,
+// Home, the three single-player screens (campaign, endless, free) and the two-player screen.
+// lobby(message, to) shows one of them; `to` = { screen: 'home' | 'solo' | 'duo', tab, level }. Leaving a match reloads the page,
 // so where to come back to is kept in sessionStorage across that reload.
-const BACK_KEY = 'mmage.menu.back', TAB_KEY = 'mmage.menu.tab.v1';
-const soloTabs = () => [['campaign', t("mode.campaign")], ['endless', t("mode.endless")], ['free', t("mode.free")]];
+const BACK_KEY = 'mmage.menu.back';
 let lobbyMessage = '';
 const messageText = value => typeof value === 'function' ? value() : value;
 const LOCK_ICON = '<svg class="lock" viewBox="0 0 8 10" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M2 0h4v1h1v3h1v6H0V4h1V1h1zM2 2v2h4V2H5V1H3v1z"/></svg>';
+const CHECK_ICON = '<svg class="check" viewBox="0 0 10 8" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M8 0h2v2H9v1H8v1H7v1H6v1H5v1H4v1H3V7H2V6H1V5H0V3h2v1h1v1h1V4h1V3h1V2h1V1h1z"/></svg>';
+/** One drawing per opponent: the same mage in that opponent's colours. */
+const mageArt = (persona) => `assets/ui/book/mage-${persona}.png`;
 let menuAt = null;                                  // the menu screen on show (null while playing or on a lesson card)
 const freePick = { persona: 'fire', diff: 1 };
 const levelTag = (i) => (i === CAMPAIGN.length - 1 ? 'BOSS' : t("level.number", { n: i + 1 }));
@@ -406,14 +437,28 @@ function originOf() {
 function lobby(message = '', to = takeBack() || { screen: 'home' }) {
   stopSession();
   G.client = newClient(); G.panelKey = ''; render(); ui.show(false); ui.setClock('', null);
-  if (to.screen === 'solo') soloScreen(to.tab, message);
+  if (to.screen === 'solo') soloScreen(to.tab, message, to.level);
   else if (to.screen === 'duo') duoScreen(message);
   else homeScreen(message);
 }
-function menuFocus() { view.querySelector('[data-autofocus]')?.focus({ preventScroll: true }); }
-function backButton() { return `<button type="button" class="menu-back" id="menuBack" aria-label="${t("menu.backHome")}">${t("menu.back")}</button>`; }
-function mountBack() { $('menuBack')?.addEventListener('click', () => lobby('', { screen: 'home' })); }
-function mountHowTo() { $('howTo')?.addEventListener('click', () => { setMenu(true); const d = menu.querySelector('details'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); } }); }
+let relabelling = false;                            // a language change redraws the same page: nothing to turn
+/** A menu page: a heading, an open book with a left and a right page, and one line under it. How it looks is up to css/ui-*.css. */
+function bookScreen({ title, left, right, note = '', back = t('back'), backId = 'menuBack', keyboard = false }) {
+  const old = juice.snap(view);
+  showScreen(`<div class="book-screen">
+    <div class="book-head"><button type="button" class="tag" id="${backId}">${back}</button><h2 class="book-title">${title}</h2></div>
+    <div class="book"><section class="leaf">${left}</section><section class="leaf">${right}</section></div>
+    <div class="book-notes">${keyboard ? `<p class="menu-keyboard">${t('menu.keyboard')}</p>` : ''}<p id="bookNote" role="status">${esc(messageText(note))}</p></div></div>`, 'menu');
+  if (old && old.title !== title && !relabelling) queueMicrotask(() => juice.turn(view, old));   // once the caller has filled the pages in
+  setAtHome(true);
+}
+/** One mage on a page: picture (or a list of them), name, whatever goes under it, and the button at the bottom.
+ *  With an id, the picture and name can be changed later: `${id}Art`, `${id}Name`. */
+function mageLeaf({ art, name, text = '', middle = '', foot = '', cls = '', id = '' }) {
+  const pictures = [].concat(art).map((src) => `<img${id ? ` id="${id}Art"` : ''} src="${src}" alt="">`).join('');
+  return `<div class="mage-leaf ${cls}"><div class="mages">${pictures}</div><div class="mage-text"><b${id ? ` id="${id}Name"` : ''}>${name}</b>${text}</div>${middle}<div class="mage-foot">${foot}</div></div>`;
+}
+function mountBack() { $('menuBack').addEventListener('click', () => lobby('', { screen: 'home' })); }
 
 /** The home screen's four modes. Each has a name, one line about it, and what choosing it does. How they look is up to css/ui-*.css. */
 function homeModes() {
@@ -424,7 +469,7 @@ function homeModes() {
     { id: 'goCampaign', icon: 'assets/icons/fireball.png', name: t(all ? 'menu.campaignComplete' : prog.cleared ? 'menu.continueCampaign' : 'menu.startCampaign'),
       note: all ? t('menu.replayLevels') : fresh ? t('menu.practiceFirst') : `${levelTag(next)} · ${PERSONAS[CAMPAIGN[next].persona].name}`,
       levels: prog.cleared > 0 && !all,
-      go: () => (all ? soloScreen('campaign') : fresh ? startPractice() : startCampaign(next, { screen: 'home' })) },
+      go: () => (all ? soloScreen('campaign') : fresh ? startPractice() : startCampaign(next)) },
     { id: 'goEndless', icon: 'assets/icons/lightning.png', name: t('mode.endless'),
       note: save ? t('endless.inProgress', { wave: save.wave }) : t('home.endless'), go: () => soloScreen('endless') },
     { id: 'goFree', icon: 'assets/icons/shield.png', name: t('mode.free'), locked: !freeUnlocked(),
@@ -465,45 +510,22 @@ function homeScreen(message = '', shown = 'goCampaign') {
   $(current.id).focus({ preventScroll: true });
 }
 
-function soloScreen(tab = readText(TAB_KEY) || 'campaign', message = '') {
-  if (!soloTabs().some(([id]) => id === tab)) tab = 'campaign';
-  writeText(TAB_KEY, tab);
-  const body = tab === 'endless' ? endlessLobby() : tab === 'free' ? freeLobby() : campaignLobby();
-  showScreen(`<div class="menu-page">
-    <div class="menu-head">${backButton()}<h2 class="title">${t("mode.solo")}</h2><span></span></div>
-    <div class="menu-tabs" role="tablist" aria-label="${t("mode.solo")}">${soloTabs().map(([id, name]) =>
-      `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === tab}" ${id === tab ? 'data-autofocus' : 'tabindex="-1"'}>${name}${id === 'free' && !freeUnlocked() ? ' 🔒' : ''}</button>`).join('')}</div>
-    <div class="menu-body" role="tabpanel">${message ? `<p class="small menu-msg" role="status">${esc(messageText(message))}</p>` : ''}${body}</div></div>`, 'menu');
-  menuAt = 'solo';
-  refreshView = () => soloScreen(tab, message);
-  mountBack(); mountHowTo(); $('goPractice')?.addEventListener('click', () => startPractice());
-  const tabs = [...view.querySelectorAll('[role=tab]')];
-  tabs.forEach((b, i) => {
-    b.addEventListener('click', () => soloScreen(b.dataset.tab));
-    b.addEventListener('keydown', (e) => {                      // arrow keys move between tabs
-      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (d) { e.preventDefault(); soloScreen(tabs[(i + d + tabs.length) % tabs.length].dataset.tab); }
-    });
-  });
-  if (tab === 'endless') mountEndlessLobby();
-  else if (tab === 'free') mountFreeLobby();
-  else view.querySelectorAll('.lvl[data-level]').forEach((b) => b.addEventListener('click', () => startCampaign(+b.dataset.level)));
-  menuFocus();
+function soloScreen(tab, message = '', level) {
+  if (tab === 'endless') endlessScreen(message);
+  else if (tab !== 'free') campaignScreen(level, message);
+  else if (freeUnlocked()) freeScreen(message);
+  else homeScreen(message, 'goFree');                 // it says there how to unlock it
 }
 
 function duoScreen(message = '') {
   lobbyMessage = message;
-  showScreen(`<div class="menu-page">
-    <div class="menu-head">${backButton()}<h2 class="title">${t("mode.multi")}</h2><span></span></div>
-    <p class="menu-keyboard">${t("menu.keyboard")}</p>
-    <div class="duo-cards">
-      <section class="duo-card"><h3>${t("room.create")}</h3><p class="muted small">${t("room.hostHelp")}</p>
-        <button type="button" class="primary" id="mkRoom" data-autofocus>${t("room.create")}</button></section>
-      <section class="duo-card"><h3>${t("room.joinTitle")}</h3><p class="muted small">${t("room.joinHelp")}</p>
-        <div class="row"><input id="roomCode" placeholder="${t("room.code")}" autocomplete="off" spellcheck="false" aria-label="${t("room.code")}"><button type="button" id="joinRoom">${t("room.join")}</button></div></section>
-    </div>
-    ${isLocalhost ? `<label class="c muted small menu-note">${t("room.method")} <select id="netMode" style="width:auto"><option value="peer">${t("room.peer")}</option><option value="local">${t("room.local")}</option></select></label>` : ''}
-    <p class="small menu-msg" id="lobbyMsg" role="status">${esc(messageText(message))}</p></div>`, 'menu');
+  bookScreen({ title: t('mode.multi'), note: message, keyboard: true,
+    left: mageLeaf({ art: mageArt('red'), name: t('room.create'), text: `<p>${t('room.hostHelp')}</p>`,
+      middle: isLocalhost ? `<label class="net-mode">${t('room.method')} <select id="netMode"><option value="peer">${t('room.peer')}</option><option value="local">${t('room.local')}</option></select></label>` : '',
+      foot: `<button type="button" class="tag big" id="mkRoom">${t('room.create')}</button>` }),
+    right: mageLeaf({ art: mageArt('blue'), name: t('room.joinTitle'), text: `<p>${t('room.joinHelp')}</p>`,
+      middle: `<input id="roomCode" class="code-slots" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="${t('room.code')}">`,
+      foot: `<button type="button" class="tag big" id="joinRoom">${t('room.join')}</button>` }) });
   menuAt = 'duo';
   refreshView = () => duoScreen(lobbyMessage);
   mountBack();
@@ -511,14 +533,14 @@ function duoScreen(message = '') {
   $('joinRoom').addEventListener('click', joinByCode);
   $('roomCode').addEventListener('input', (e) => { if (!e.isComposing) e.target.value = parseInvite(e.target.value); });   // a pasted link or message works too
   $('roomCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') joinByCode(); });
-  menuFocus();
+  $('mkRoom').focus({ preventScroll: true });
 }
 // Esc on the single-player or two-player screen goes back to the home screen (the game menu handles its own Esc first).
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !menu.hidden || (menuAt !== 'solo' && menuAt !== 'duo')) return;
   e.preventDefault(); lobby('', { screen: 'home' });
 });
-const lobbyMsg = (text) => { lobbyMessage = text; const m = $('lobbyMsg'); if (m) m.textContent = messageText(text); };
+const lobbyMsg = (text) => { lobbyMessage = text; const m = $('bookNote'); if (m) m.textContent = messageText(text); };
 const lobbyBusy = (b) => ['mkRoom', 'joinRoom', 'roomCode', 'netMode'].forEach((id) => { const x = $(id); if (x) x.disabled = b; });
 const netMode = () => $('netMode')?.value || 'peer';
 
@@ -534,21 +556,23 @@ function setRoomParam(code) {
 }
 let attempt = 0;                                    // leaving the screen while connecting (Back, Esc) makes the result stale
 function renderRoomWaiting(mode, note = '') {
-    showScreen(`<div class="lobby"><div class="eyebrow">${t("room.created")}</div><div class="roomcode" id="codeShow">${G.room.code}</div>
-      <p class="muted">${t("room.shareLink")}${mode === 'local' ? t("room.localHelp") : ''}</p>
-      <p class="small menu-msg" id="roomNote" role="status">${esc(messageText(G.roomLost ? () => t('room.reconnecting') : note))}</p>
-      <p class="roomlink">${esc(inviteLink())}</p>
-      <div class="row"><button type="button" class="primary" id="copyLink">${t("room.copyLink")}</button><button type="button" id="copyCode">${t("room.copy")}</button><button type="button" id="cancelRoom">${t("cancel")}</button></div></div>`);
-    $('copyLink').addEventListener('click', (e) => copyText(e.currentTarget, inviteLink()));
-    $('copyCode').addEventListener('click', (e) => copyText(e.currentTarget, G.room.code));
-    $('cancelRoom').addEventListener('click', () => lobby('', { screen: 'duo' }));
+  bookScreen({ title: t('room.created'), back: t('cancel'), backId: 'cancelRoom',
+    note: G.roomLost ? t('room.reconnecting') : messageText(note) || (mode === 'local' ? t('room.localHelp') : ''),
+    left: mageLeaf({ art: mageArt('red'), name: t('you'), text: `<p>${t('room.shareLink')}</p>`,
+      middle: `<div class="code-slots" id="codeShow">${G.room.code}</div>`,
+      foot: `<button type="button" class="tag big" id="copyLink">${t('room.copyLink')}</button>` }),
+    right: mageLeaf({ art: mageArt('blue'), cls: 'absent', name: t('room.friend'), text: `<p>${t('room.friendWaiting')}</p>`,
+      foot: `<button type="button" class="plain" id="copyCode">${t('room.copy')}</button>` }) });
+  $('copyLink').addEventListener('click', (e) => copyText(e.currentTarget, inviteLink()));
+  $('copyCode').addEventListener('click', (e) => copyText(e.currentTarget, G.room.code));
+  $('cancelRoom').addEventListener('click', () => lobby('', { screen: 'duo' }));
   refreshView = () => renderRoomWaiting(mode, note);
 }
-/** Copy, and say on the button itself whether it worked. */
+/** Copy, and say on the button itself whether it worked. If not, the text appears below, to copy by hand. */
 async function copyText(button, text) {
   const label = button.textContent;
   let ok = true;
-  try { await navigator.clipboard.writeText(text); } catch { ok = false; }
+  try { await navigator.clipboard.writeText(text); } catch { ok = false; $('bookNote').textContent = text; }
   button.textContent = t(ok ? 'room.copied' : 'room.copyFailed'); button.disabled = true;
   setTimeout(() => { button.textContent = label; button.disabled = false; }, 1500);
 }
@@ -583,11 +607,7 @@ async function joinByCode() {
       if (G.client.phase === 'WAITING') { lobby(() => t('room.hostLeft'), { screen: 'duo' }); return; }
       G.client = { ...G.client, phase: 'MATCH_END', endReason: 'host-lost', endDetail: linkLostDetail(reason), challenge: null }; render();
     });
-    const waiting = () => {
-      showScreen(`<div class="stack center"><h2 class="title">${t("room.waitHost")}</h2></div>`, 'bar');
-      refreshView = waiting;
-    };
-    waiting();
+    lobbyMsg(() => t('room.waitHost'));
   } catch (err) {
     if (mine !== attempt) return;
     lobby(() => err.message, { screen: 'duo' }); $('roomCode').value = code;       // keep it, to fix a typo or try again
@@ -605,54 +625,63 @@ const freeUnlocked = () => soloProgress().cleared >= CAMPAIGN.length;
 /** Is there a next campaign level to offer on the result screen? */
 const soloNext = (won) => G.solo?.mode === 'campaign' && won && G.solo.level + 1 < CAMPAIGN.length;
 
-function campaignLobby() {
-  const prog = soloProgress();
-  const levels = CAMPAIGN.map((lv, i) => {
-    const P = PERSONAS[lv.persona], open = i <= prog.cleared, done = i < prog.cleared, best = prog.best[i], next = i === prog.cleared;
-    const state = done ? 'done' : next ? 'next' : 'locked';
-    return `<button type="button" class="lvl ${state}${i === CAMPAIGN.length - 1 ? ' boss' : ''}" data-level="${i}" data-persona="${lv.persona}" ${open ? '' : 'disabled'} title="${esc(P.blurb)}">
-      <small>${levelTag(i)}${done ? t("level.cleared") : next ? t("level.next") : ''}</small><b>${open ? '' : '🔒 '}${esc(P.name)}</b>
-      <span>${open ? esc(P.blurb) : t("level.locked")}</span>${best ? `<em>${t("level.best", { hp: best.hp, rounds: best.rounds })}</em>` : ''}</button>`;
-  }).join('');
-  return `<p class="muted small menu-note">${t("level.firstTime")} <button type="button" id="goPractice">${t("practice")}</button> <button type="button" id="howTo">${t("rules.full")}</button></p>
-    <div class="levels">${levels}</div>`;
+/** The campaign: every level on the left, and on the right who waits there and how to beat them. Nothing runs until Start. */
+function campaignScreen(level, message = '') {
+  const prog = soloProgress(), last = CAMPAIGN.length - 1;
+  const open = (i) => i <= prog.cleared, done = (i) => i < prog.cleared;
+  const rows = CAMPAIGN.map((lv, i) => `<button type="button" id="lvl${i}" class="lvl${open(i) ? '' : ' locked'}">
+      <img src="${mageArt(lv.persona)}" alt=""><span><small>${levelTag(i)}</small>${esc(PERSONAS[lv.persona].name)}</span>${done(i) ? CHECK_ICON : open(i) ? '' : LOCK_ICON}</button>`).join('');
+  bookScreen({ title: t('mode.campaign'), note: message, left: `<div class="levels">${rows}</div>`,
+    right: mageLeaf({ id: 'lvl', art: mageArt(CAMPAIGN[0].persona), name: '', text: '<div id="lvlText"></div>', foot: '<button type="button" class="tag big" id="lessonGo"></button>' }) });
+  menuAt = 'solo';
+  let current = 0;
+  const show = (i, turn = true) => {
+    const old = turn && i !== current ? juice.snap(view) : null;
+    current = i;
+    const lv = CAMPAIGN[i], best = prog.best[i], ready = open(i);
+    CAMPAIGN.forEach((_, n) => { $('lvl' + n).classList.toggle('on', n === i); $('lvl' + n).setAttribute('aria-pressed', String(n === i)); });
+    $('lvlArt').src = mageArt(lv.persona); $('lvlArt').classList.toggle('locked', !ready);
+    $('lvlName').textContent = PERSONAS[lv.persona].name;
+    $('lvlText').innerHTML = ready ? `${lv.lesson.title ? `<em>${esc(lv.lesson.title)}</em>` : ''}${lv.lesson.lines.map((x) => `<p>${esc(x)}</p>`).join('')}${best ? `<em>${t('level.best', { hp: best.hp, rounds: best.rounds })}</em>` : ''}` : `<p>${t('level.locked')}</p>`;
+    $('lessonGo').textContent = t(!ready ? 'home.locked' : done(i) ? 'level.again' : 'start'); $('lessonGo').disabled = !ready;
+    if (old) juice.turn(view, old);
+  };
+  CAMPAIGN.forEach((_, i) => $('lvl' + i).addEventListener('click', () => show(i)));
+  $('lessonGo').addEventListener('click', () => { const lv = CAMPAIGN[current]; startSolo({ mode: 'campaign', level: current, persona: lv.persona, skill: lv, hp: lv.hp }); });
+  mountBack();
+  show(level ?? Math.min(prog.cleared, last), false);
+  refreshView = () => campaignScreen(current, message);
+  $('lessonGo').focus({ preventScroll: true });
 }
-function freeLobby() {
-  if (!freeUnlocked()) {
-    return `<div class="menu-locked"><b>${t("free.locked")}</b><p class="muted">${t("free.unlock", { count: CAMPAIGN.length })}</p></div>`;
-  }
-  const cards = Object.entries(PERSONAS).map(([id, P]) => `<button type="button" class="pick" data-persona="${id}" aria-pressed="${id === freePick.persona}">
-    <b>${esc(P.name)}</b><span>${esc(P.blurb)}</span></button>`).join('');
-  const diffs = FREE_DIFFICULTY.map((d, i) => `<button type="button" data-diff="${i}" aria-pressed="${i === freePick.diff}">${d.name}</button>`).join('');
-  return `<div class="picks" role="group" aria-label="${t("opponent")}">${cards}</div>
-    <div class="free-go"><div class="seg" role="group" aria-label="${t("difficulty")}">${diffs}</div><button type="button" class="primary" id="freeGo" data-autofocus>${t("free.start")}</button></div>`;
-}
-function mountFreeLobby() {
-  view.querySelectorAll('.pick').forEach((b) => b.addEventListener('click', () => {
-    freePick.persona = b.dataset.persona; view.querySelectorAll('.pick').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+/** The campaign, opened at one level. */
+const startCampaign = (level) => lobby('', { screen: 'solo', tab: 'campaign', level });
+
+function freeScreen(message = '') {
+  const ids = Object.keys(PERSONAS);
+  bookScreen({ title: t('mode.free'), note: message,
+    left: `<div class="picks" role="group" aria-label="${t('opponent')}">${ids.map((id) => `<button type="button" class="pick" id="pick-${id}"><img src="${mageArt(id)}" alt=""><span>${esc(PERSONAS[id].name)}</span></button>`).join('')}</div>`,
+    right: mageLeaf({ id: 'pick', art: mageArt(freePick.persona), name: '', text: '<p id="pickText"></p>',
+      middle: `<div class="seg" role="group" aria-label="${t('difficulty')}">${FREE_DIFFICULTY.map((d, i) => `<button type="button" id="diff${i}">${d.name}</button>`).join('')}</div>`,
+      foot: `<button type="button" class="tag big" id="freeGo">${t('start')}</button>` }) });
+  menuAt = 'solo';
+  const show = () => {
+    const P = PERSONAS[freePick.persona];
+    ids.forEach((id) => { $('pick-' + id).classList.toggle('on', id === freePick.persona); $('pick-' + id).setAttribute('aria-pressed', String(id === freePick.persona)); });
+    FREE_DIFFICULTY.forEach((_, i) => $('diff' + i).setAttribute('aria-pressed', String(i === freePick.diff)));
+    $('pickArt').src = mageArt(freePick.persona); $('pickName').textContent = P.name; $('pickText').textContent = P.blurb;
+  };
+  ids.forEach((id) => $('pick-' + id).addEventListener('click', () => {
+    const old = id !== freePick.persona ? juice.snap(view) : null;
+    freePick.persona = id; show(); if (old) juice.turn(view, old);
   }));
-  view.querySelectorAll('[data-diff]').forEach((b) => b.addEventListener('click', () => {
-    freePick.diff = +b.dataset.diff; view.querySelectorAll('[data-diff]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-  }));
-  $('freeGo')?.addEventListener('click', () => {
+  FREE_DIFFICULTY.forEach((_, i) => $('diff' + i).addEventListener('click', () => { freePick.diff = i; show(); }));
+  $('freeGo').addEventListener('click', () => {
     const d = FREE_DIFFICULTY[freePick.diff];
     startSolo({ mode: 'free', level: d.level, persona: freePick.persona, skill: CAMPAIGN[d.level], hp: VITALS.startHp });
   });
-}
-/** Before each campaign level: who the opponent is and what this level teaches. Nothing runs until the player starts the level. */
-function startCampaign(level, back = { screen: 'solo', tab: 'campaign' }, refreshOnly = false) {
-  const lv = CAMPAIGN[level]; if (!lv) return;
-  if (!refreshOnly) { stopSession(); G.client = newClient(); G.panelKey = ''; render(); ui.show(false); ui.setClock('', null); }
-  const P = PERSONAS[lv.persona], tag = level === CAMPAIGN.length - 1 ? 'BOSS' : t("level.number", { n: level + 1 });
-  const lines = (lv.lesson?.lines || []).map((t) => `<li>${esc(t)}</li>`).join('');
-  showScreen(`<div class="lesson"><div class="eyebrow">${tag} · ${t("lesson.opponent")}${esc(P.name)}</div>
-    <h2 class="title">${esc(lv.lesson?.title || P.name)}</h2><ul>${lines}</ul>
-    <p class="muted small">${esc(P.name)}: ${esc(P.blurb)} ${lv.hp !== VITALS.startHp ? t("lesson.hp", { hp: lv.hp }) : ''}</p>
-    <div class="row"><button type="button" class="primary" id="lessonGo">${t("start")}</button><button type="button" id="lessonBack">${t("back")}</button></div></div>`);
-  $('lessonGo').addEventListener('click', () => startSolo({ mode: 'campaign', level, persona: lv.persona, skill: lv, hp: lv.hp }));
-  $('lessonBack').addEventListener('click', () => lobby('', back));
-  refreshView = () => startCampaign(level, back, true);
-  $('lessonGo').focus({ preventScroll: true });
+  mountBack(); show();
+  refreshView = () => freeScreen(message);
+  $('freeGo').focus({ preventScroll: true });
 }
 /** First-time help: each hint shows once per browser, then never again. */
 const HINT_KEY = 'mmage.hints.v1';
@@ -684,7 +713,7 @@ function startPractice() {
 function endPractice(next) {
   writeText(PRACTICE_KEY, '1');
   stopSession(); resetLocal(); ui.setTarget(null); ui.show(false);
-  if (next === 'level') startCampaign(0, { screen: 'home' }); else lobby('', { screen: 'home' });
+  if (next === 'level') startCampaign(0); else lobby('', { screen: 'home' });
 }
 function renderPractice() {
   const s = G.practice.progress(), phase = G.client.phase, look = phase === 'MEMORIZING';
@@ -752,19 +781,23 @@ function settleAbandonedRun() {
   writeJson(ENDLESS_REC, records); removeKey(ENDLESS_SAVE);
   endlessNote = () => t("endless.abandoned", { wave: save.wave, score: fmtScore(save.score) });
 }
-function endlessLobby() {
+function endlessScreen(message = '') {
   settleAbandonedRun();
   const rec = cleanRecords(readJson(ENDLESS_REC, null)), save = cleanSave(readJson(ENDLESS_SAVE, null));
-  const best = rec.best ? `${t("endless.bestHtml", { score: fmtScore(rec.best.score), wave: rec.best.wave })}` : t("endless.noRecord");
-  const recent = rec.recent.length ? `<details><summary class="muted small">${t("endless.recent", { count: rec.recent.length })}</summary><ol class="runs">${rec.recent.map((r) =>
-    `<li>${t("endless.record", { score: fmtScore(r.score), wave: r.wave })} <span class="muted">${esc(r.date)}</span></li>`).join('')}</ol></details>` : '';
-  const resume = save ? `<button type="button" class="primary" id="endlessResume" data-autofocus>${t("endless.resume", { wave: save.wave, hp: save.hp, score: fmtScore(save.score) })}</button>` : '';
-  return `<p class="muted small menu-note">${t("endless.rules", { heal: ENDLESS.healBetween, bossEvery: ENDLESS.bossEvery })}</p>
-    ${endlessNote ? `<p class="small endless-note">${esc(messageText(endlessNote))}</p>` : ''}
-    <p class="endless-best">${best}</p>
-    <div class="row">${resume}<button type="button" ${save ? '' : 'class="primary" data-autofocus'} id="endlessNew">${t("endless.new")}</button></div>${recent}`;
+  const recent = rec.recent.map((r) => `<li><small>${esc(String(r.date || '').slice(5))}</small><span>${fmtScore(r.score)}</span><small>${t('wave.number', { wave: r.wave })}</small></li>`).join('');
+  bookScreen({ title: t('mode.endless'), note: endlessNote || message,
+    left: rec.best ? `<div class="scores"><span>${t('endless.best')}</span><b>${fmtScore(rec.best.score)}</b><span>${t('endless.reached', { wave: rec.best.wave })}</span>
+      <h3>${t('endless.recent')}</h3><ol>${recent}</ol></div>` : `<p class="empty-leaf">${t('endless.noRecord')}</p>`,
+    right: mageLeaf({ art: ['healer', 'archmage', 'thunder'].map(mageArt), cls: 'group', name: t('endless.goal'),
+      text: `<p>${t('endless.rules', { heal: ENDLESS.healBetween, bossEvery: ENDLESS.bossEvery })}</p>`,
+      middle: save ? `<em>${t('endless.saved', { wave: save.wave, hp: save.hp, score: fmtScore(save.score) })}</em>` : '',
+      foot: `${save ? `<button type="button" class="tag big" id="endlessResume">${t('endless.resume')}</button>` : ''}<button type="button" class="${save ? 'plain' : 'tag big'}" id="endlessNew">${t('endless.new')}</button>` }) });
+  menuAt = 'solo';
+  refreshView = () => endlessScreen(message);
+  mountBack(); mountEndless();
+  $(save ? 'endlessResume' : 'endlessNew').focus({ preventScroll: true });
 }
-function mountEndlessLobby() {
+function mountEndless() {
   $('endlessResume')?.addEventListener('click', () => { const save = cleanSave(readJson(ENDLESS_SAVE, null)); if (save) waveScreen(save); });
   $('endlessNew')?.addEventListener('click', (e) => {
     const b = e.currentTarget;
@@ -779,16 +812,15 @@ function mountEndlessLobby() {
 function waveScreen(run, result = null, refreshOnly = false) {
   if (!refreshOnly) { stopSession(); G.client = newClient(); G.panelKey = ''; render(); ui.show(false); ui.setClock('', null); }
   const P = PERSONAS[run.persona], boss = isBossWave(run.wave), foeHp = foeHpFor(run.wave);
-  const part = (label, v) => (v ? `<li><span>${label}</span><b>+${fmtScore(v)}</b></li>` : '');
-  const done = result ? `<div class="eyebrow">${t("endless.cleared", { wave: result.wave })}${result.boss ? ' · BOSS ×' + ENDLESS.score.bossMultiplier : ''}</div>
-    <h2 class="title win">${t("score.gained", { score: fmtScore(result.gained) })}</h2>
-    <ul class="score-parts">${part(t("score.claim"), result.parts.claims)}${part(t("score.combo"), result.parts.combo)}${part(t("score.damage"), result.parts.damage)}${part(t("score.clearWave", { wave: result.wave }), result.parts.clear)}${part(t("score.hpLeft"), result.parts.health)}</ul>
-    <p class="muted">${result.healed > 0 ? t("endless.healed", { hp: result.healed }) : t("endless.fullHp")}</p>` : '';
-  showScreen(`<div class="lesson">${done}
-    <div class="eyebrow">${result ? t("endless.next") : t("mode.endless")} · ${t("score.total", { score: fmtScore(run.score) })}</div>
-    <h2 class="title">${t("wave.number", { wave: run.wave })}${boss ? ' · BOSS' : ''}: ${esc(P.name)}</h2>
-    <p class="muted">${esc(P.blurb)}${t("endless.vitals", { foeHp, hp: run.hp, maxHp: ENDLESS.playerHp })}</p>
-    <div class="row"><button type="button" class="primary" id="waveGo">${t("endless.startWave", { wave: run.wave })}</button><button type="button" id="waveBack">${t("endless.back")}</button></div></div>`);
+  const part = (label, v) => (v ? `<li><span>${label}</span><span>+${fmtScore(v)}</span></li>` : '');
+  const done = result ? `<h3>${t('endless.cleared', { wave: result.wave })}${result.boss ? ' · BOSS ×' + ENDLESS.score.bossMultiplier : ''}</h3>
+    <ol>${part(t("score.claim"), result.parts.claims)}${part(t("score.combo"), result.parts.combo)}${part(t("score.damage"), result.parts.damage)}${part(t("score.clearWave", { wave: result.wave }), result.parts.clear)}${part(t("score.hpLeft"), result.parts.health)}</ol>` : `<h3>${t('endless.goal')}</h3><p>${t('endless.rules', { heal: ENDLESS.healBetween, bossEvery: ENDLESS.bossEvery })}</p>`;
+  bookScreen({ title: t('mode.endless'), backId: 'waveBack',
+    note: !result ? '' : result.healed > 0 ? t('endless.healed', { hp: result.healed }) : t('endless.fullHp'),
+    left: `<div class="scores"><span>${t('score.totalLabel')}</span><b>${fmtScore(run.score)}</b><span>${t('endless.yourHp', { hp: run.hp, maxHp: ENDLESS.playerHp })}</span>${done}</div>`,
+    right: mageLeaf({ art: mageArt(run.persona), name: esc(P.name),
+      text: `<em>${t('wave.number', { wave: run.wave })}${boss ? ' · BOSS' : ''} · ${t('lesson.hp', { hp: foeHp })}</em><p>${esc(P.blurb)}</p>`,
+      foot: `<button type="button" class="tag big" id="waveGo">${t('endless.startWave', { wave: run.wave })}</button>` }) });
   $('waveGo').addEventListener('click', () => startWave(run));
   $('waveBack').addEventListener('click', () => { writeJson(ENDLESS_SAVE, saveOf(run, false)); lobby('', { screen: 'solo', tab: 'endless' }); });
   refreshView = () => waveScreen(run, result, true);
@@ -831,15 +863,16 @@ function endlessEnd(c) {
 // Before the first game both players confirm on this screen, which also teaches the basics: no clock runs until then.
 // The Host owns the state ({ type: 'LOBBY', ready }); the Guest only says { t: 'LOBBY_READY' }.
 function readyScreen() {
-  const mine = G.lobbyReady[G.you], theirs = G.lobbyReady[1 - G.you], mark = (on) => (on ? '✓ ' : '');
-  showScreen(`<div class="lesson ready-screen"><div class="eyebrow">${t('ready.connected')}</div>
-    <h2 class="title">${t(G.you === 0 ? 'ready.youRed' : 'ready.youBlue')}</h2>
-    <ul><li>${t('ready.rule1', { memorize: TIMING.memorizeSeconds, recall: TIMING.recallSeconds })}</li><li>${t('ready.rule2')}</li><li>${t('ready.rule3')}</li></ul>
-    <p class="menu-msg" role="status">${mark(theirs)}${t(theirs ? 'ready.foeReady' : 'ready.foeWaiting')}</p>
-    <div class="row"><button type="button" class="primary" id="readyGo" ${mine ? 'disabled' : ''}>${mark(mine)}${t(mine ? 'ready.done' : 'ready.go')}</button>
-      <button type="button" id="toLobby">${t('menu.return')}</button></div></div>`);
+  const mine = G.lobbyReady[G.you], theirs = G.lobbyReady[1 - G.you];
+  const status = (on, yes, no) => `<em class="${on ? 'yes' : ''}">${t(on ? yes : no)}</em>`;
+  bookScreen({ title: t('ready.connected'), back: t('ready.leave'), backId: 'toLobby',
+    left: mageLeaf({ art: mageArt(G.you === 0 ? 'red' : 'blue'), name: t(G.you === 0 ? 'ready.youRed' : 'ready.youBlue'),
+      text: `<p>${t('ready.rule1', { memorize: TIMING.memorizeSeconds })}</p><p>${t('ready.rule2')}</p>`,
+      foot: mine ? status(true, 'ready.done') : `<button type="button" class="tag big" id="readyGo">${t('ready.go')}</button>` }),
+    right: mageLeaf({ art: mageArt(G.you === 0 ? 'blue' : 'red'), name: t('room.friend'), text: `<p>${t('ready.rule3')}</p>`,
+      foot: status(theirs, 'ready.foeReady', 'ready.foeWaiting') }) });
   refreshView = readyScreen;
-  $('readyGo').addEventListener('click', () => {
+  $('readyGo')?.addEventListener('click', () => {
     if (G.role === 'host') lobbyReady(0);
     else { G.link.send({ t: 'LOBBY_READY' }); G.lobbyReady[1] = true; readyScreen(); }
   });
@@ -953,7 +986,7 @@ $('restart').addEventListener('click', () => {
 });
 $('animBtn').addEventListener('click', () => {
   const on = $('animBtn').getAttribute('aria-pressed') !== 'true';
-  $('animBtn').setAttribute('aria-pressed', String(on)); ui.setStill(!on); if (stage) stage.setAnim(on);
+  $('animBtn').setAttribute('aria-pressed', String(on)); ui.setStill(!on); if (stage) stage.setAnim(on); juice.refresh();
 });
 
 onLanguageChange(() => {
@@ -963,7 +996,7 @@ onLanguageChange(() => {
   const armedNew = $('endlessNew')?.dataset.armed;
   const scrollTop = view.scrollTop;
   const refresh = refreshView;
-  if (refresh) refresh();
+  if (refresh) { relabelling = true; refresh(); relabelling = false; }
   else if (G.client.phase !== 'WAITING') { G.panelKey = ''; renderPanel(); }
   for (const saved of values) { const el = $(saved.id); if (el && saved.value !== undefined) { el.value = saved.value; el.disabled = saved.disabled; } }
   for (const saved of disabled) { const el = $(saved.id); if (el && saved.value !== undefined) el.disabled = saved.value; }
@@ -986,10 +1019,10 @@ if (params.get('room')) joinFromLink(parseInvite(params.get('room'))); else lobb
 function fakeStage() {
   let chain = Promise.resolve();
   return { queueRune(e, onImpact) { chain = chain.then(() => new Promise((r) => setTimeout(() => { onImpact(e); r(); }, 600))); return chain; },
-    setShields() {}, setAnim() {}, setCalm() {}, reset() { chain = Promise.resolve(); } };
+    setShields() {}, setAnim() {}, setCalm() {}, setFoe() {}, secondForm() {}, reset() { chain = Promise.resolve(); } };
 }
 if (isLocalhost && params.has('fakestage')) stage = fakeStage();
-else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx') })
+else createBattleStage({ stage: $('stage'), canvas: $('gl'), overlay: $('fx'), juice })
   .then((s) => { stage = s; stage.setAnim($('animBtn').getAttribute('aria-pressed') === 'true'); stage.setCalm(boardInPlay()); stage.setSound?.((n) => sfx.play(n)); syncHud(); })
   .catch((e) => { stageFailure = e; $('stage').insertAdjacentHTML('beforeend', '<p class="fail" style="position:absolute;inset:auto 0 0 0;background:#000a"></p>'); refreshStageFailure(); });
 
