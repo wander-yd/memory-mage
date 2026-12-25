@@ -197,9 +197,9 @@ function names() {
 /** The opponent in the scene wears the same colours as on the menu pages. */
 let foeShown = null;
 function syncFoe() {
-  const art = G.solo ? mageArt(G.solo.persona) : G.practice ? mageArt('fire') : null;      // a friend is the scene's own blue mage
-  if (!stage || art === foeShown) return;
-  foeShown = art; stage.setFoe(art);
+  const foe = G.solo ? G.solo.persona : G.practice ? 'fire' : null;      // a friend is the scene's own blue mage
+  if (!stage || foe === foeShown) return;
+  foeShown = foe; stage.setFoe(foe ? { still: mageArt(foe), sheet: `assets/sprites/terrace/moves_${foe}.png`, spell: foe } : {});
 }
 /** HP, Shield and buff chips follow the animations: they change when a spell lands, never before.
  *  G.shown holds that on-screen state while animations are queued; once they finish it is dropped and the real state shows. */

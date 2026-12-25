@@ -253,6 +253,7 @@
 
 /* ---- movement: only while the stage is .lively (the scene animation switch is on and the device doesn't ask for less motion) ---- */
 .juice{position:absolute;inset:0;width:100%;height:100%;z-index:12;pointer-events:none;image-rendering:pixelated}
+.juice-back{z-index:4}                                              /* under the rune board */
 [data-ui=book] #fx{z-index:6;pointer-events:none}                         /* numbers and glows pass in front of the board */
 .plate .lag{display:none}
 [data-ui=book] .plate .track>*{position:absolute;left:0;top:0;height:100%}

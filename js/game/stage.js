@@ -8,6 +8,9 @@ import { flickVal } from '../shared/fx.js';
 import { loadSceneTextures, torchCalls, layerCall, mageLook, spriteOf, loopFrame, pointerTarget } from '../shared/sceneDraw.js';
 import { clamp, lerp, ease, wait } from '../shared/util.js';
 import { SPARKS } from './juice.js';
+import { SPELLS, MOVES, GREEN, moveFrame, shieldRing, blockRing, healing } from './spells.js';
+
+const DUST = ['#8a7a94', '#5a4c68', '#40344a'];
 
 export async function createBattleStage({ stage, canvas, overlay, juice = null }) {
   const { scene, actor } = await loadSceneData();
@@ -19,12 +22,18 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
   const lively = () => S.anim && !!juice?.lively();            // shaking, sparks and the like; never needed to follow the fight
   const redStill = cast.cols * cast.rows === 1;                // one drawing for the whole spell: nothing to wait for
   const UNIT = 1440 / scene.size[0];                           // scene pixels → juice units
+  const near = (who) => (who === 0 ? juice.behind : juice);     // the red mage stands behind the rune board
   const front = (p, d) => toScreen(p, d).map((v) => v * UNIT);
   const shieldLayer = scene.layers.find((l) => l.shield), fireLayer = scene.layers.find((l) => l.projectile);
   const tex = await loadSceneTextures(R, scene, scene.layers, actor);
 
   const foeLayer = scene.layers.find((l) => l.mage === 1 && l.sprite), foeTex = foeLayer?.tex;   // only the sprite scene can recolour its opponent
   let foeAsk = 0;
+  // The mages' moves: one sheet each, fetched after the scene is up. Until then, and whenever nothing should move, the still sprites do.
+  const moves = [actor.moves, foeLayer?.moves], movesTex = [null, null];
+  const loadMoves = (who, url) => R.loadTexture(url, true).catch(() => null);
+  moves.forEach((m, who) => { if (m) loadMoves(who, m.sheet).then((t) => { movesTex[who] ??= t; }); });
+  let spell = null;                                            // how the opponent casts; null = the fireball
 
   const S = {
     cur: [0, 0], target: [0, 0], anim: true, lastInput: performance.now(),
@@ -41,6 +50,8 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
     flashes: [],               // impact bursts
     sparks: [],                // healing particles
     push: [[0, 0], [0, 0]],    // each mage's recoil, in scene pixels
+    act: [null, null],         // the clip each mage is playing (see spells.js); null = idle
+    frozen: [false, false],    // held in ice for a moment
     shake: 0,                  // 1..0 after a hit
     embers: [], nextEmber: 0,  // from the fires, behind the board
   };
@@ -54,9 +65,22 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
     return [((x - o[0] * d) - W / 2) * scene.zoom + W / 2, ((y - o[1] * d) - H / 2) * scene.zoom + H / 2];
   };
 
+  // ---------- moves ----------
+  const moving = (who) => !!movesTex[who] && lively();
+  /** Play a clip once, then go back to idle. hold: stay on its last frame. */
+  function act(who, clip, { fps, from = 0, hold = false } = {}) { if (moves[who]) S.act[who] = { clip, t0: performance.now(), fps, from, hold }; }
+  /** The mage's own sprite replaced by the frame it is on now. */
+  function moved(call, who, now) {
+    const { cell, done } = moveFrame(S.act[who], now);
+    if (done) S.act[who] = null;
+    Object.assign(call, { tex: movesTex[who], sprite: { rect: moves[who].rect, cols: MOVES.cols, rows: MOVES.rows, frame: cell }, bob: null });
+    if (S.frozen[who]) Object.assign(call, { tint: [0.85, 1.35, 2], look: { ...call.look, sat: 0 }, whiten: Math.max(0.12, call.whiten || 0) });
+    return call;
+  }
+
   // ---------- fireball path ----------
   function ballPose(b) {
-    const from = b.who === 0 ? M[0].hand : M[1].hand, to = M[1 - b.who].chest, k = ease(b.k);
+    const from = b.from || M[b.who].hand, to = M[1 - b.who].chest, k = ease(b.k);
     const center = [lerp(from[0], to[0], k), lerp(from[1], to[1], k) - Math.sin(Math.PI * k) * 40];
     const scale = lerp(M[b.who].ball, M[1 - b.who].ball, k);
     const depth = lerp(M[b.who].depth, M[1 - b.who].depth, k);
@@ -78,8 +102,9 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
       calls.push({ tex: shieldLayer.tex, depth: M[who].depth, pivot: sh.pivot, scale: s,
         shift: [foot[0] - sh.pivot[0], foot[1] - sh.pivot[1]], alpha: S.shield[who] * (1 + 0.07 * pulse + 1.2 * S.shieldHit[who]) });
     };
-    const mageAlpha = (who) => 1 - (S.gone === who ? 1 : 0.55) * S.ko[who];
-    const mageShift = (who) => [S.hit[who] * (who === 0 ? -10 : 8) + S.push[who][0], 10 * S.ko[who] + S.push[who][1]];
+    const lies = (who) => moving(who) && S.act[who]?.clip === 'fall';   // on the ground instead of faded
+    const mageAlpha = (who) => (lies(who) ? 1 : 1 - (S.gone === who ? 1 : 0.55) * S.ko[who]);
+    const mageShift = (who) => [S.hit[who] * (who === 0 ? -10 : 8) + S.push[who][0], (lies(who) ? 0 : 10 * S.ko[who]) + S.push[who][1]];
 
     let baked = 0, live = 0, lightAt = M[0].floor, mul = 1;
     if (redCasting && !S.ball) baked = 0.25 + 1.2 * S.charge[0];
@@ -88,7 +113,7 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
     const fl = S.flashes.find((f) => now - f.t0 < 350);
     if (fl) { live = Math.max(live, 1 - (now - fl.t0) / 350); lightAt = M[fl.who].floor; mul = 3; }
     const light = { fireTex: tex.fire, shieldTex: tex.shield, baked, live,
-      shield: S.shield[1] * (1 + 0.15 * pulse + 1.5 * S.shieldHit[1]), mul, at: lightAt, color: scene.lights.fireColor, floorTop: scene.lights.floorTop };
+      shield: S.shield[1] * (1 + 0.15 * pulse + 1.5 * S.shieldHit[1]), mul, at: lightAt, color: fl?.light || scene.lights.fireColor, floorTop: scene.lights.floorTop };
     const rs = { depth: actor.depth, shift: mageShift(0), whiten: S.hit[0], alpha: mageAlpha(0), ...mageLook(scene, 0) };
     // Layers are drawn far to near in the order the scene JSON lists them. Each mage's shield is drawn
     // right after that mage, so the shield layer's own slot is skipped. Mage layers follow their mage:
@@ -101,10 +126,8 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
           calls.push({ ...rs, tex: cast.tex, sprite });
           if (cast.fxTex) calls.push({ ...rs, tex: cast.fxTex, sprite, whiten: 0 });
         } else {
-          const alive = lively() && !S.ko[0] && idle.breathe;
-          calls.push({ ...rs, tex: idle.tex, sprite: spriteOf(idle, loopFrame(idle, now, S.anim && !S.ko[0])),
-            bob: alive && Math.floor(now / idle.breathe.ms) % 2 ? idle.breathe : null,
-            flap: alive && Math.floor(now / idle.flap.ms) % 2 ? idle.flap : null });
+          const c = { ...rs, tex: idle.tex, sprite: spriteOf(idle, loopFrame(idle, now, S.anim && !S.ko[0])) };
+          calls.push(moving(0) ? moved(c, 0, now) : c);
         }
         shieldCall(0);
       } else if (l.projectile) {
@@ -114,10 +137,10 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
         calls.push(...torchCalls(l, now, S.anim));
       } else if (l.mage != null) {
         const who = l.mage, c = layerCall(scene, l, now, S.anim, light);
-        if (l.shadow) { c.shift = [mageShift(who)[0], 0]; c.alpha = 1 - (S.gone === who ? 1 : 0.5) * S.ko[who]; calls.push(c); continue; }
+        if (l.shadow) { c.shift = [mageShift(who)[0], 0]; c.alpha = 1 - (lies(who) ? 0.3 : S.gone === who ? 1 : 0.5) * S.ko[who]; calls.push(c); continue; }
         Object.assign(c, { shift: mageShift(who), whiten: S.hit[who], alpha: mageAlpha(who) });
         if (S.ko[who]) delete c.bob;                                                   // a fallen mage stops bobbing
-        calls.push(c);
+        calls.push(l === foeLayer && moving(who) ? moved(c, who, now) : c);
         if (who === 1) shieldCall(1);
       } else {
         calls.push(layerCall(scene, l, now, S.anim, light));
@@ -152,7 +175,7 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
     }
     ctx.globalAlpha = 1;
     [[0, '255,90,74', 60], [1, '125,184,255', 36]].forEach(([who, rgb, r]) => {
-      if (S.ko[who]) return;
+      if (S.ko[who] || S.act[who]) return;                     // the staff is somewhere else while the mage moves
       const [x, y] = toScreen(M[who].hand, M[who].depth), g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(${rgb},${0.3 + 0.18 * Math.sin(now * 0.003 + who * 2)})`); g.addColorStop(1, `rgba(${rgb},0)`);
       ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
@@ -183,7 +206,7 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
     S.flashes = S.flashes.filter((f) => now - f.t0 < 500);
     for (const f of S.flashes) {
       const k = (now - f.t0) / 500, [x, y] = toScreen(M[f.who].chest, M[f.who].depth), r = (f.who === 0 ? 220 : 120) * (0.5 + k);
-      const col = f.blocked ? '140,200,255' : '255,170,70';
+      const col = f.blocked ? '140,200,255' : f.light ? f.light.map((v) => Math.round(v * 255)).join() : '255,170,70';
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
       g.addColorStop(0, `rgba(255,250,235,${1 - k})`); g.addColorStop(0.35, `rgba(${col},${0.8 * (1 - k)})`); g.addColorStop(1, `rgba(${col},0)`);
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
@@ -254,16 +277,20 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
     const all = [[0, 0], ...points, [0, 0]], i = Math.min(all.length - 2, Math.floor(k * (all.length - 1))), t = k * (all.length - 1) - i;
     S.push[who] = k >= 1 ? [0, 0] : [lerp(all[i][0], all[i + 1][0], t), lerp(all[i][1], all[i + 1][1], t)];
   });
-  const flashMage = (who) => tween(320, (k) => { S.hit[who] = k < 0.25 ? k / 0.25 : 1 - (k - 0.25) / 0.75; });
+  const flashMage = (who) => { const top = who === S.you && lively() ? 0.55 : 1; return tween(320, (k) => { S.hit[who] = top * (k < 0.25 ? k / 0.25 : 1 - (k - 0.25) / 0.75); }); };   // gentler on your own, which is large
 
   async function castFireball(e, speed) {
     const who = e.who, my = epoch, gone = () => my !== epoch, side = who === 0 ? 1 : -1, big = who === 0 ? 1 : 0.5;
+    const own = who === 1 && spell && lively() ? SPELLS[spell] : null, colors = own?.colors || SPARKS.fire;
+    const tip = moving(who) ? [M[who].hand[0] + moves[who].tip[0], M[who].hand[1] + moves[who].tip[1]] : M[who].hand;   // where the staff is when the spell leaves it
     if (lively()) {
       const hand = front(M[who].hand, M[who].depth);           // sparks gather at the staff
-      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = 120 * big; juice.fly([hand[0] + Math.cos(a) * r, hand[1] + Math.sin(a) * r], hand, { n: 1, colors: SPARKS.fire, ms: 300, spread: 20 }); }
-      shove(who, 700 / speed, [[-14 * side * big, 3], [22 * side * big, -5]]);
+      for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2, r = 120 * big; juice.fly([hand[0] + Math.cos(a) * r, hand[1] + Math.sin(a) * r], hand, { n: 1, colors, ms: 300, spread: 20 }); }
+      if (moving(who)) act(who, own?.pose || 'cast', { fps: 8.3 * speed, hold: !!own?.pose });   // the staff swings forward as the spell leaves
+      else shove(who, 700 / speed, [[-14 * side * big, 3], [22 * side * big, -5]]);
     }
-    if (who === 0 && redStill) {
+    if (own) await wait(own.pose ? 200 / speed : 360 / speed);
+    else if (who === 0 && redStill) {
       await tween(360 / speed, (k) => { S.charge[0] = k; });
     } else if (who === 0) {
       S.redCastT0 = performance.now();
@@ -273,19 +300,36 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
       await tween((redStill ? 360 : 650) / speed, (k) => { S.charge[1] = k; });
     }
     if (gone()) return;
-    S.charge[who] = 0; S.ball = { who, k: 0 }; sound('fireCast');
-    await tween((redStill ? 320 : 460) / speed, (k) => { S.ball.k = k; });
-    if (gone()) return;
-    S.ball = null;
     const t = e.target, size = t === 0 ? 1 : 0.6, chest = front(M[t].chest, M[t].depth), soft = e.dealt === 0;
-    if (lively()) {                                            // hold the moment of impact, then let it go
-      juice.flashStar(chest, 190 * size, 80); if (!soft) S.hit[t] = t === S.you ? 0.55 : 1;
-      await wait(75 / speed); if (gone()) return;
-      juice.burst(chest, { n: 44, colors: soft ? SPARKS.blue : SPARKS.fire, speed: 760 * size, up: 90 });
-      tween(260, (k) => { S.shake = (soft ? 0.4 : 1) * (1 - k); });
-      if (!soft) shove(t, 420, [[34 * side * size, 0], [26 * side * size, 0]]);
+    S.charge[who] = 0; sound('fireCast');
+    const x = own && {
+      juice: juice.behind, gone, from: front(tip, M[who].depth), hand: front(M[who].hand, M[who].depth), to: chest, foot: front(M[t].foot, M[t].depth),
+      show: (ms, draw) => (gone() ? Promise.resolve() : juice.behind.show(ms, draw, speed)), wait: (ms) => wait(ms / speed),
+      act: (clip, how) => act(who, clip, how),
+      freeze(ms) { act(t, 'hurt', { from: 1, fps: 0.01, hold: true }); S.frozen[t] = true; wait(ms / speed).then(() => { if (!gone() && S.frozen[t]) { S.frozen[t] = false; if (S.act[t]?.clip === 'hurt') S.act[t] = null; } }); },
+      hit() {                                                  // the small hits of a spell that lands in several pieces
+        if (gone() || !lively()) return;
+        near(t).flashStar(chest, 90 * size, 60); near(t).burst(chest, { n: 14, colors: soft ? SPARKS.blue : colors, speed: 420 * size, up: 60 });
+        tween(140, (k) => { S.shake = 0.35 * (1 - k); }); if (!soft) act(t, 'hurt', { fps: 12 });
+      },
+    };
+    if (own) {
+      await own.fly(x);
+    } else {
+      S.ball = { who, k: 0, from: tip };
+      await tween((redStill ? 320 : 460) / speed, (k) => { S.ball.k = k; });
     }
-    S.flashes.push({ who: t, t0: performance.now(), blocked: e.blocked > 0 && e.dealt === 0 });
+    if (gone()) return;
+    S.ball = null; if (own?.pose) S.act[who] = null;
+    if (lively()) {                                            // hold the moment of impact, then let it go
+      near(t).flashStar(chest, 190 * size, 80); if (!soft) { S.hit[t] = t === S.you ? 0.55 : 1; act(t, 'hurt'); }
+      await wait(75 / speed); if (gone()) return;
+      near(t).burst(chest, { n: 44, colors: soft ? SPARKS.blue : colors, speed: 760 * size, up: 90 });
+      tween(260, (k) => { S.shake = (soft ? 0.4 : 1) * (1 - k); });
+      if (!soft) { shove(t, 420, [[34 * side * size, 0], [26 * side * size, 0]]); own?.after?.(x); }
+      if (e.blocked > 0) blockRing(near(t), [chest[0] - side * 190 * size, chest[1]], size);
+    }
+    S.flashes.push({ who: t, t0: performance.now(), blocked: e.blocked > 0 && e.dealt === 0, light: own?.light });
     if (e.blocked > 0) tween(400, (k) => { S.shieldHit[t] = 1 - k; });
     if (e.dealt > 0) { float(t, '-' + e.dealt, '#ffe08a', lively() ? 96 : 58); S.floaters.at(-1).pop = lively(); flashMage(t); }
     if (e.blocked > 0) float(t, () => tr("fx.blocked") + e.blocked, '#9fd0ff', 34, 1300, 46);
@@ -332,20 +376,44 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
       await castFireball(e, speed); if (my !== epoch) return;
       onImpact(e); shieldTo(e.target, e.shield[e.target] > 0 ? 1 : 0); await wait(350 / speed);
     } else if (e.t === 'shield') {
-      float(e.who, () => tr("fx.shield") + e.gain, '#9fd0ff', 40); onImpact(e); await shieldTo(e.who, 1);
+      float(e.who, () => tr("fx.shield") + e.gain, '#9fd0ff', 40); onImpact(e);
+      if (moving(e.who)) {                                     // lift the staff, bring it down, and the shield comes up
+        act(e.who, 'guard', { fps: 10 * speed }); await wait(200 / speed); if (my !== epoch) return;
+        const size = e.who === 0 ? 1 : 0.5, foot = front(M[e.who].foot, M[e.who].depth), staff = front(M[e.who].hand, M[e.who].depth)[0];
+        near(e.who).burst([staff, foot[1]], { n: 26, colors: SPARKS.blue, speed: 360 * size, up: 120 }); shieldRing(near(e.who), foot, size, 420);
+      }
+      await shieldTo(e.who, 1);
     } else if (e.t === 'spade') {
-      float(e.who, () => tr("fx.spade") + e.mult.toFixed(1), '#c3a6ff', 40); onImpact(e); await wait(500 / speed);
+      float(e.who, () => tr("fx.spade") + e.mult.toFixed(1), '#c3a6ff', 40); act(e.who, 'pray', { fps: 8 }); onImpact(e); await wait(500 / speed);
     } else if (e.t === 'heal') {
-      float(e.who, '+' + e.amount, '#7fe08a', 46); sparkle(e.who); onImpact(e); await wait(600 / speed);
+      float(e.who, '+' + e.amount, '#7fe08a', 46); onImpact(e);
+      if (moving(e.who)) {
+        const size = e.who === 0 ? 1 : 0.45, at = (k) => front(M[e.who][k], M[e.who].depth), chest = at('chest');
+        act(e.who, 'pray', { fps: 5 }); healing(near(e.who), { chest, foot: at('foot') }, size);
+        wait(700).then(() => { if (my === epoch) near(e.who).burst(chest, { n: 24, colors: GREEN, speed: 300 * size, g: -120, ms: 800 }); });
+      } else sparkle(e.who);
+      await wait(600 / speed);
     } else if (e.t === 'club') {
-      float(e.target, () => tr("fx.sealed"), '#ff9de0', 40); flashMage(e.target); onImpact(e); await wait(500 / speed);
+      float(e.target, () => tr("fx.sealed"), '#ff9de0', 40); act(1 - e.target, 'cast'); act(e.target, 'hurt'); flashMage(e.target); onImpact(e); await wait(500 / speed);
     } else if (e.t === 'ko') {
       if (lively()) { float(e.who, 'K.O.', '#ffe08a', 150, 1500, 110); S.floaters.at(-1).pop = true; } else float(e.who, 'K.O.', '#ff8a7a', 70, 1600);
       onImpact(e); await fall(e.who, speed);
     }
   }
-  /** The loser fades. When lively, the opponent breaks up into sparks instead; you never see yourself vanish. */
+  /** The loser fades. When lively, they drop to the ground and the winner jumps for joy; a mage without moves breaks up into sparks,
+   *  except your own: you never see yourself vanish. */
   async function fall(who, speed) {
+    if (moving(who)) {
+      const my = epoch, foot = front(M[who].foot, M[who].depth), size = who === 0 ? 1 : 0.5;
+      flashMage(who); act(who, 'fall', { hold: true }); S.ko[who] = 0.01;
+      await wait(560 / speed); if (my !== epoch) return;
+      tween(200, (k) => { S.shake = 0.5 * (1 - k); }); juice.burst(foot, { n: 26, colors: DUST, speed: 300 * size, up: 30 });
+      setTimeout(() => { if (my === epoch) cheer(1 - who); }, 200);
+      await tween(700 / speed, (k) => {                         // what is left of their magic rises
+        S.ko[who] = Math.max(0.01, k); if (Math.random() < 0.4) juice.burst([foot[0] + (Math.random() - 0.5) * 120 * size, foot[1] - 60 * size], { n: 2, colors: who === 0 ? SPARKS.gold : SPARKS.blue, speed: 40, g: -170, ms: 1100 });
+      });
+      return;
+    }
     if (lively() && who !== S.you) {
       S.gone = who; tween(260, (k) => { S.shake = 0.7 * (1 - k); }); flashMage(who);
       const [x, top] = front(M[who].head, M[who].depth), foot = front(M[who].foot, M[who].depth)[1], r = who === 0 ? 110 : 50;
@@ -354,6 +422,13 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
       return;
     }
     await tween(600 / speed, (k) => { S.ko[who] = k; });
+  }
+  async function cheer(who) {
+    const my = epoch, tip = front(M[who].hand, M[who].depth), size = who === 0 ? 1 : 0.5;
+    for (let i = 0; i < 2 && moving(who) && !S.ko[who]; i++) {
+      act(who, 'win'); await wait(260); if (my !== epoch) return;
+      juice.burst([tip[0], tip[1] - 70 * size], { n: 24, colors: SPARKS.gold, speed: 380 * size, up: 160 }); await wait(380); if (my !== epoch) return;
+    }
   }
   let runeChain = Promise.resolve(), backlog = 0;
   /** Queue an event so claims that arrive close together play one after another. A long queue plays faster. */
@@ -368,16 +443,19 @@ export async function createBattleStage({ stage, canvas, overlay, juice = null }
   function setShields(values) { values.forEach((v, who) => { if ((S.shield[who] > 0.5) !== (v > 0)) shieldTo(who, v > 0 ? 1 : 0); }); }
 
   /** Start of a new round: shields last one round only. */
-  function newRound() { epoch++; S.shield = [0, 0]; S.shieldHit = [0, 0]; S.charge = [0, 0]; S.ball = null; S.redCastT0 = 0; S.push = [[0, 0], [0, 0]]; S.shake = 0; }
-  function reset() { newRound(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; S.sparks = []; S.gone = null; runeChain = Promise.resolve(); backlog = 0; }
+  function newRound() { epoch++; S.shield = [0, 0]; S.shieldHit = [0, 0]; S.charge = [0, 0]; S.ball = null; S.redCastT0 = 0; S.push = [[0, 0], [0, 0]]; S.shake = 0; S.act = [null, null]; S.frozen = [false, false]; }
+  function reset() { newRound(); juice?.clear(); S.ko = [0, 0]; S.hit = [0, 0]; S.floaters = []; S.bolts = []; S.flashes = []; S.sparks = []; S.gone = null; runeChain = Promise.resolve(); backlog = 0; }
   let sound = () => {};
   return { play, newRound, reset, queueRune, setShields, setAnim(v) { S.anim = v; }, setCalm(v) { S.calm = !!v; },
-    /** Draw the opponent from another sheet of the same size (null = the scene's own). */
-    setFoe(url) {
+    /** Dress the opponent: still = another drawing of the same size, sheet = its moves, spell = a name in SPELLS.
+     *  Nothing given = the scene's own mage, who throws fireballs. */
+    setFoe({ still = null, sheet = null, spell: name = null } = {}) {
+      spell = name;
       if (!foeLayer) return;
-      const mine = ++foeAsk;
-      if (!url) { foeLayer.tex = foeTex; return; }
-      R.loadTexture(url, true).then((t) => { if (mine === foeAsk) foeLayer.tex = t; }).catch(() => {});   // keep the current colours
+      const mine = ++foeAsk, own = foeLayer.moves?.sheet;
+      if (own) loadMoves(1, sheet || own).then((t) => { if (mine === foeAsk) movesTex[1] = t; });
+      if (!still) { foeLayer.tex = foeTex; return; }
+      R.loadTexture(still, true).then((t) => { if (mine === foeAsk) foeLayer.tex = t; }).catch(() => {});   // keep the current colours
     },
     /** Which mage is this player's own (0 red, 1 blue). */
     setYou(who) { S.you = who; },

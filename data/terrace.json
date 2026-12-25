@@ -123,6 +123,19 @@
     "ms": 620
    },
    "mage": 1,
+   "moves": {
+    "sheet": "assets/sprites/terrace/moves_blue.png",
+    "rect": [
+     1076,
+     121,
+     368,
+     300
+    ],
+    "tip": [
+     -48,
+     15
+    ]
+   },
    "sprite": {
     "rect": [
      1212,

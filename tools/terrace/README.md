@@ -13,6 +13,7 @@
 | `fixlight.py` | 按整张场景图统一每层的明暗 | `src/`、`layers/` | `layers_cc/` |
 | `measure.py` | 比较我们的图和参考图的明暗对比 | 参考图 | 打印数字 |
 | `red_shadow.py` | 红法师的地面影子 | `assets/sprites/terrace/red_back.png` | `assets/layers/terrace/red_shadow.png` |
+| `mage_moves.py` | 两位法师和六个对手的动作图（待机、施法、受伤等） | `assets/sprites/terrace/red_back.png`、`blue_front.png`、`assets/ui/book/mage-*.png` | `assets/sprites/terrace/moves_*.png` |
 
 只有 `red_shadow.py` 可以在仓库根目录直接运行：
 

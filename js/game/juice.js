@@ -14,32 +14,40 @@ export const SPARKS = {
 
 /** stage: the element everything is laid over. wanted(): is the player's own animation switch on? */
 export function createJuice(stage, { wanted = () => true } = {}) {
-  const canvas = document.createElement('canvas');
-  canvas.className = 'juice'; canvas.setAttribute('aria-hidden', 'true');
-  canvas.width = WIDE / DOT; canvas.height = Math.round(canvas.width * 941 / 1672);
-  stage.append(canvas);
-  const ctx = canvas.getContext('2d');
+  const layer = (name) => {
+    const canvas = document.createElement('canvas');
+    canvas.className = name; canvas.setAttribute('aria-hidden', 'true');
+    canvas.width = WIDE / DOT; canvas.height = Math.round(canvas.width * 941 / 1672);
+    stage.append(canvas);
+    return canvas.getContext('2d');
+  };
+  const front = layer('juice'), back = layer('juice juice-back');   // back: under the rune board, so a spell never hides a rune
+  const on = (x) => (x.back ? back : front);
+  const wipe = () => [front, back].forEach((c) => c.clearRect(0, 0, c.canvas.width, c.canvas.height));
   const calmer = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   const lively = () => wanted() && !calmer?.matches;
   const refresh = () => { stage.classList.toggle('lively', lively()); if (!lively()) clear(); };
   calmer?.addEventListener?.('change', refresh);
 
-  let dots = [], ball = null, star = null, running = false, last = 0;
+  let dots = [], shapes = [], ball = null, star = null, running = false, last = 0;
   const wake = () => { if (!running) { running = true; last = performance.now(); requestAnimationFrame(frame); } };
   function frame(now) {
     const ms = Math.min(50, now - last), s = ms / 1000; last = now;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    wipe();
     if (ball) {
+      const ctx = front;
       const k = ball.scale / DOT;
       ctx.save(); ctx.translate(ball.x / DOT, ball.y / DOT); ctx.scale(ball.flip ? -k : k, k);
       ctx.drawImage(ball.img, -ball.pivot[0], -ball.pivot[1]); ctx.restore();
     }
     if (star && now < star.until) {                            // four-pointed flash at the moment of impact
-      const x = star.x / DOT, y = star.y / DOT, r = star.r / DOT, w = r * 0.2;
+      const x = star.x / DOT, y = star.y / DOT, r = star.r / DOT, w = r * 0.2, ctx = on(star);
       ctx.fillStyle = '#fff8dc'; ctx.beginPath();
       [[0, -r], [w, -w], [r, 0], [w, w], [0, r], [-w, w], [-r, 0], [-w, -w]].forEach(([a, b]) => ctx.lineTo(x + a, y + b));
       ctx.fill();
     } else star = null;
+    shapes = shapes.filter((q) => { if (q.t < q.ms) return true; q.end(); return false; });
+    for (const q of shapes) { q.t += ms; q.draw(on(q), DOT, Math.min(1, q.t / q.ms), q.t * q.rate); }
     dots = dots.filter((d) => d.t < d.ms);
     for (const d of dots) {
       d.t += ms; if (d.t < 0) continue;
@@ -51,31 +59,38 @@ export function createJuice(stage, { wanted = () => true } = {}) {
         d.vy += d.g * s; d.x += d.vx * s; d.y += d.vy * s;
         if (k > 0.7 && Math.floor(d.t / 50) % 2) continue;     // flickers out
       }
-      ctx.fillStyle = d.color; ctx.fillRect(Math.round(d.x / DOT), Math.round(d.y / DOT), d.size, d.size);
+      const ctx = on(d); ctx.fillStyle = d.color; ctx.fillRect(Math.round(d.x / DOT), Math.round(d.y / DOT), d.size, d.size);
     }
-    if (dots.length || ball || star) requestAnimationFrame(frame);
-    else { running = false; ctx.clearRect(0, 0, canvas.width, canvas.height); }
+    if (dots.length || shapes.length || ball || star) requestAnimationFrame(frame);
+    else { running = false; wipe(); }
   }
 
   /** Sparks thrown out from a point. */
-  function burst([x, y], { n = 16, colors = SPARKS.gold, speed = 260, up = 0, g = 420, ms = 520 } = {}) {
+  function burst([x, y], { n = 16, colors = SPARKS.gold, speed = 260, up = 0, g = 420, ms = 520, back = false } = {}) {
     if (!lively()) return;
     for (let i = 0; i < n; i++) {
       const a = rand(0, Math.PI * 2), v = speed * rand(0.35, 1);
-      dots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - up, g, t: 0, ms: ms * rand(0.6, 1.2), color: pick(colors), size: pick([2, 2, 3]) });
+      dots.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - up, g, t: 0, ms: ms * rand(0.6, 1.2), color: pick(colors), size: pick([2, 2, 3]), back });
     }
     wake();
   }
   /** Sparks that travel from one point to another. */
-  function fly(from, to, { n = 22, colors = SPARKS.gold, ms = 430, spread = 60 } = {}) {
+  function fly(from, to, { n = 22, colors = SPARKS.gold, ms = 430, spread = 60, back = false } = {}) {
     if (!lively()) return;
     for (let i = 0; i < n; i++) {
       const a = rand(0, Math.PI * 2), d = rand(0.4, 1) * spread;
-      dots.push({ from, via: [from[0] + Math.cos(a) * d, from[1] + Math.sin(a) * d - spread * 0.6], to, t: -i * 10, ms, color: pick(colors), size: pick([2, 3]) });
+      dots.push({ from, via: [from[0] + Math.cos(a) * d, from[1] + Math.sin(a) * d - spread * 0.6], to, t: -i * 10, ms, color: pick(colors), size: pick([2, 3]), back });
     }
     wake();
   }
-  function clear() { dots = []; ball = star = null; }
+  /** Something drawn afresh each frame for ms: draw(ctx, dot size, 0..1, time in ms). rate: how much faster than usual it plays.
+   *  Resolves when it is over, or when everything is cleared. */
+  function show(ms, draw, rate = 1, back = false) {
+    if (!lively()) return Promise.resolve();
+    return new Promise((end) => { shapes.push({ t: 0, ms: ms / rate, rate, draw, end, back }); wake(); });
+  }
+  function flashStar([x, y], r, ms, back = false) { if (lively()) { star = { x, y, r, until: performance.now() + ms, back }; wake(); } }
+  function clear() { shapes.forEach((q) => q.end()); shapes = []; dots = []; ball = star = null; }
 
   /** Where the middle of an element is, in design units. */
   function at(el) {
@@ -135,8 +150,13 @@ export function createJuice(stage, { wanted = () => true } = {}) {
   }
 
   refresh();
-  return { lively, refresh, burst, fly, clear, at, snap, turn,
+  return { lively, refresh, burst, fly, show, clear, at, snap, turn,
     /** The fireball, drawn in front of the board while it flies: { img, pivot, x, y, scale, flip }, or null. */
     setBall(b) { ball = b && lively() ? b : null; if (ball) wake(); },
-    flashStar([x, y], r, ms) { if (lively()) { star = { x, y, r, until: performance.now() + ms }; wake(); } } };
+    flashStar,
+    /** The same, under the rune board. */
+    behind: {
+      burst: (at, o) => burst(at, { ...o, back: true }), fly: (a, b, o) => fly(a, b, { ...o, back: true }),
+      show: (ms, draw, rate) => show(ms, draw, rate, true), flashStar: (at, r, ms) => flashStar(at, r, ms, true),
+    } };
 }
