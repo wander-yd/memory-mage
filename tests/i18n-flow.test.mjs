@@ -53,14 +53,14 @@ function pageFixture() {
   };
 }
 
-test('menus, selected solo tab and lesson translate immediately without starting a match', () => {
+test('menus and the level on show translate immediately without starting a match', () => {
   const p=pageFixture();
   assert.match(p.html,/Start Campaign/);
   p.language('zh-CN');assert.match(p.html,/开始战役/);
-  p.api.soloScreen('free');assert.match(p.html,/自由对战还没开放/);
-  p.language('en');assert.match(p.html,/Free Battle Locked/);
-  p.api.startCampaign(0);assert.match(p.html,/How to Play/);
-  p.language('zh-CN');assert.match(p.html,/怎么玩/);assert.match(p.html,/打到 0 血就赢/);
+  p.api.soloScreen('free');assert.match(p.element('homeNote').textContent,/通关全部 6 关/,'locked: back home, where it says how to unlock');
+  p.language('en');assert.match(p.element('homeNote').textContent,/Clear all 6 levels/);
+  p.api.startCampaign(0);assert.match(p.element('lvlText').innerHTML,/How to Play/);
+  p.language('zh-CN');assert.match(p.element('lvlText').innerHTML,/怎么玩.*打到 0 血就赢/);
   assert.equal(p.joins,0);
 });
 
@@ -120,7 +120,7 @@ test('a first visit starts with the practice; skipping it leads to level 1 and i
   p.language('zh-CN');assert.match(p.html,/记住这个单词/);
   p.element('practiceReady').handlers.click();assert.match(p.html,/打出来/);
   p.element('practiceSkip').handlers.click();
-  assert.match(p.html,/怎么玩/);assert.equal(p.api.G.practice,null);
+  assert.match(p.element('lvlText').innerHTML,/怎么玩/);assert.equal(p.api.G.practice,null);
   p.api.homeScreen();assert.doesNotMatch(p.html,/先练习一分钟/);
 });
 
@@ -141,4 +141,24 @@ test('home: earlier levels can be chosen once one is cleared', () => {
   p.storage.set('mmage.solo.v1',JSON.stringify({cleared:2,best:{}}));p.api.homeScreen();
   assert.equal(p.element('homeLevels').hidden,false);
   p.element('homeLevels').handlers.click();assert.match(p.html,/class="levels"/);
+});
+
+test('campaign: choosing a level shows its opponent, and only open levels can start', () => {
+  const p=pageFixture();p.storage.set('mmage.solo.v1',JSON.stringify({cleared:1,best:{0:{hp:72,rounds:4}}}));
+  p.api.soloScreen('campaign');
+  assert.equal(p.element('lvlName').textContent,'Ice Mage','opens at the next level');
+  p.element('lvl0').handlers.click();assert.match(p.element('lvlText').innerHTML,/72 HP left/);
+  p.element('lvl4').handlers.click();assert.equal(p.element('lessonGo').disabled,true);assert.doesNotMatch(p.element('lvlText').innerHTML,/seals you/);
+  p.element('lvl1').handlers.click();p.language('zh-CN');
+  assert.equal(p.element('lvlName').textContent,'冰法师','the chosen level survives a language change');
+  p.element('lessonGo').handlers.click();assert.equal(p.api.G.solo.level,1);
+});
+
+test('free battle starts with the chosen mage and difficulty', () => {
+  const p=pageFixture();p.storage.set('mmage.solo.v1',JSON.stringify({cleared:6,best:{}}));
+  p.api.soloScreen('free');
+  p.element('pick-star').handlers.click();p.element('diff2').handlers.click();
+  assert.equal(p.element('pickName').textContent,'Star Mage');
+  p.element('freeGo').handlers.click();
+  assert.equal(p.api.G.solo.persona,'star');assert.equal(p.api.G.solo.level,config.FREE_DIFFICULTY[2].level);
 });
